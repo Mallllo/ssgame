@@ -490,11 +490,11 @@
         .tbtn.p2 { background: linear-gradient(135deg, rgba(251, 113, 133, 0.85), rgba(225, 29, 72, 0.85)); }
 
         .pad-p1-move { left: max(12px, env(safe-area-inset-left)); bottom: max(10px, env(safe-area-inset-bottom)); }
-        .pad-p1-act  { right: max(12px, env(safe-area-inset-right)); bottom: calc(max(10px, env(safe-area-inset-bottom)) + 66px); }
+        .pad-p1-act  { right: max(12px, env(safe-area-inset-right)); bottom: max(10px, env(safe-area-inset-bottom)); }
         .pad-p2-move, .pad-p2-act { display: none !important; }
         .touch.playing.two .pad-p1-act  { right: auto; left: max(12px, env(safe-area-inset-left)); bottom: calc(max(10px, env(safe-area-inset-bottom)) + 68px); }
-        .touch.playing.two .pad-p2-move { display: flex !important; right: max(12px, env(safe-area-inset-right)); bottom: calc(max(10px, env(safe-area-inset-bottom)) + 66px); }
-        .touch.playing.two .pad-p2-act  { display: flex !important; right: max(12px, env(safe-area-inset-right)); bottom: calc(max(10px, env(safe-area-inset-bottom)) + 134px); }
+        .touch.playing.two .pad-p2-move { display: flex !important; right: max(12px, env(safe-area-inset-right)); bottom: max(10px, env(safe-area-inset-bottom)); }
+        .touch.playing.two .pad-p2-act  { display: flex !important; right: max(12px, env(safe-area-inset-right)); bottom: calc(max(10px, env(safe-area-inset-bottom)) + 68px); }
 
         /* 터치에서는 키보드 안내 대신 터치 안내를 보이고, 하단 바는 좌우 버튼 사이 중앙에 둔다 */
         .touch .kbd-hint, .touch .quick-actions { display: none; }
@@ -547,7 +547,7 @@
 .touch .tbtn { width: 50px; height: 50px; border-radius: 15px; font-size: 10px; opacity: 0.88; }
 .touch .tbtn .ico { font-size: 17px; }
 .touch.playing.two .pad-p1-act { bottom: calc(max(10px, env(safe-area-inset-bottom)) + 56px); }
-.touch.playing.two .pad-p2-act { bottom: calc(max(10px, env(safe-area-inset-bottom)) + 122px); }
+.touch.playing.two .pad-p2-act { bottom: calc(max(10px, env(safe-area-inset-bottom)) + 56px); }
 </style>
 </head>
 <body>
