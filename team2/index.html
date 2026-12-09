@@ -1,0 +1,2725 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>빡빡이 아저씨의 폐가 귀신 퇴치 대작전</title>
+  <!-- Three.js CDN 로드 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- 한글 가독성이 좋은 웹 폰트 로드 -->
+  <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@400;700;900&display=swap" rel="stylesheet" />
+  <style>
+    /* =========================================
+       전역 스타일 및 어두운 검정/남색 테마 설정
+       ========================================= */
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #05070e;
+      color: #e2e8f0;
+      font-family: 'Noto Sans KR', sans-serif;
+    }
+
+    #game-container {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: radial-gradient(circle at center, #0d1b3e 0%, #05070e 100%);
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      outline: none;
+    }
+
+    /* 화면 피격 시 붉은 비네트 효과 */
+    #damage-flash {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: radial-gradient(circle, transparent 45%, rgba(255, 25, 60, 0.55) 100%);
+      opacity: 0;
+      transition: opacity 0.12s ease-out;
+      z-index: 5;
+    }
+
+    /* 필살기(Q) 발동 시 보라-파랑 염력 플래시 */
+    #ult-flash {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: radial-gradient(circle, rgba(168, 85, 247, 0.35) 0%, rgba(56, 189, 248, 0.45) 60%, transparent 100%);
+      opacity: 0;
+      transition: opacity 0.3s ease-out;
+      z-index: 5;
+    }
+
+    /* =========================================
+       HUD (게임 내 상태 표시줄)
+       ========================================= */
+    #hud {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 10;
+      display: none;
+    }
+
+    /* 상단 좌측: 플레이어 HP, 레벨, 점수 */
+    .hud-top-left {
+      position: absolute;
+      top: 18px;
+      left: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      background: rgba(8, 14, 30, 0.78);
+      border: 1.5px solid rgba(99, 102, 241, 0.45);
+      border-radius: 14px;
+      padding: 12px 16px;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6), inset 0 0 15px rgba(56, 189, 248, 0.12);
+      min-width: 260px;
+    }
+
+    .player-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .level-badge {
+      background: linear-gradient(135deg, #6366f1, #a855f7);
+      color: #fff;
+      font-weight: 900;
+      font-size: 0.95rem;
+      padding: 4px 10px;
+      border-radius: 999px;
+      box-shadow: 0 0 12px rgba(168, 85, 247, 0.6);
+      letter-spacing: 0.5px;
+    }
+
+    .score-text {
+      font-weight: 800;
+      font-size: 1rem;
+      color: #38bdf8;
+      text-shadow: 0 0 8px rgba(56, 189, 248, 0.6);
+    }
+
+    .bar-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .bar-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: #cbd5e1;
+    }
+
+    .bar-bg {
+      width: 100%;
+      height: 14px;
+      background: rgba(15, 23, 42, 0.9);
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid rgba(148, 163, 184, 0.3);
+    }
+
+    .hp-fill {
+      height: 100%;
+      width: 100%;
+      background: linear-gradient(90deg, #ef4444, #f97316, #22c55e);
+      background-size: 200% 100%;
+      background-position: 100% 0;
+      border-radius: 8px;
+      transition: width 0.2s ease;
+      box-shadow: 0 0 10px rgba(34, 197, 94, 0.5);
+    }
+
+    .ult-fill {
+      height: 100%;
+      width: 100%;
+      background: linear-gradient(90deg, #3b82f6, #8b5cf6, #ec4899);
+      border-radius: 8px;
+      transition: width 0.15s ease;
+      box-shadow: 0 0 12px rgba(139, 92, 246, 0.75);
+    }
+
+    .ult-ready {
+      animation: pulseGlow 1s infinite alternate;
+    }
+
+    @keyframes pulseGlow {
+      from { filter: brightness(1); box-shadow: 0 0 8px #a855f7; }
+      to { filter: brightness(1.35); box-shadow: 0 0 18px #38bdf8; }
+    }
+
+    .sub-stats {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.8rem;
+      color: #94a3b8;
+      margin-top: 2px;
+    }
+
+    .sub-stats span strong {
+      color: #f8fafc;
+    }
+
+    /* 상단 중앙: 웨이브 진행도 & 보스 HP 바 */
+    .hud-top-center {
+      position: absolute;
+      top: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      width: min(460px, 44vw);
+    }
+
+    #wave-box {
+      background: rgba(8, 14, 30, 0.78);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      padding: 8px 18px;
+      border-radius: 999px;
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: #bae6fd;
+      backdrop-filter: blur(6px);
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+    }
+
+    #boss-hp-container {
+      display: none;
+      width: 100%;
+      background: rgba(20, 6, 16, 0.86);
+      border: 2px solid #ef4444;
+      border-radius: 14px;
+      padding: 10px 14px;
+      box-shadow: 0 0 25px rgba(239, 68, 68, 0.45);
+      backdrop-filter: blur(8px);
+    }
+
+    .boss-title {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.9rem;
+      font-weight: 900;
+      color: #fca5a5;
+      margin-bottom: 6px;
+      text-shadow: 0 0 10px rgba(239, 68, 68, 0.8);
+    }
+
+    .boss-bar-bg {
+      width: 100%;
+      height: 16px;
+      background: #1f0a12;
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid rgba(248, 113, 113, 0.5);
+    }
+
+    .boss-hp-fill {
+      height: 100%;
+      width: 100%;
+      background: linear-gradient(90deg, #991b1b, #ef4444, #f43f5e);
+      transition: width 0.15s ease;
+      box-shadow: 0 0 12px rgba(244, 63, 94, 0.8);
+    }
+
+    /* 상단 우측: 사운드 음소거 & 일시정지 버튼 */
+    .hud-top-right {
+      position: absolute;
+      top: 18px;
+      right: 18px;
+      display: flex;
+      gap: 10px;
+      pointer-events: auto;
+    }
+
+    .icon-btn {
+      background: rgba(13, 27, 62, 0.85);
+      border: 1.5px solid rgba(99, 102, 241, 0.5);
+      color: #e2e8f0;
+      border-radius: 12px;
+      padding: 8px 14px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.18s ease;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+    }
+
+    .icon-btn:hover {
+      background: rgba(30, 58, 138, 0.9);
+      transform: translateY(-2px);
+      border-color: #38bdf8;
+    }
+
+    /* 하단 좌측: 활성화 버프 (고추 2배 스피드 / 프로틴 2배 힘) */
+    .hud-bottom-left {
+      position: absolute;
+      bottom: 20px;
+      left: 18px;
+      display: flex;
+      gap: 12px;
+      align-items: flex-end;
+    }
+
+    .buff-card {
+      display: none;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      border-radius: 14px;
+      backdrop-filter: blur(8px);
+      font-weight: 800;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
+      animation: popIn 0.25s ease-out;
+    }
+
+    .buff-chili {
+      background: rgba(69, 10, 10, 0.86);
+      border: 2px solid #f97316;
+      color: #fed7aa;
+      box-shadow: 0 0 18px rgba(249, 115, 22, 0.55);
+    }
+
+    .buff-protein {
+      background: rgba(12, 25, 68, 0.88);
+      border: 2px solid #facc15;
+      color: #fef08a;
+      box-shadow: 0 0 18px rgba(250, 204, 21, 0.55);
+    }
+
+    .buff-icon {
+      font-size: 1.6rem;
+      line-height: 1;
+    }
+
+    .buff-info {
+      display: flex;
+      flex-direction: column;
+      font-size: 0.82rem;
+    }
+
+    .buff-timer {
+      font-size: 1.05rem;
+      color: #ffffff;
+    }
+
+    /* 하단 우측: 조작키 미니 가이드 */
+    .hud-bottom-right {
+      position: absolute;
+      bottom: 20px;
+      right: 18px;
+      background: rgba(8, 14, 30, 0.75);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      border-radius: 12px;
+      padding: 8px 14px;
+      font-size: 0.78rem;
+      color: #cbd5e1;
+      backdrop-filter: blur(6px);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .key-tag {
+      display: inline-block;
+      background: rgba(51, 65, 85, 0.9);
+      border: 1px solid rgba(148, 163, 184, 0.5);
+      border-radius: 5px;
+      padding: 1px 6px;
+      font-weight: 800;
+      color: #38bdf8;
+      margin-right: 3px;
+    }
+
+    /* 중앙 이벤트 배너 (LEVEL UP! / BOSS WARNING!) */
+    #center-banner {
+      position: absolute;
+      top: 30%;
+      left: 50%;
+      transform: translate(-50%, -50%) scale(0.8);
+      text-align: center;
+      pointer-events: none;
+      opacity: 0;
+      transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+      z-index: 15;
+    }
+
+    #center-banner.show {
+      opacity: 1;
+      transform: translate(-50%, -50%) scale(1);
+    }
+
+    #banner-title {
+      font-family: 'Black Han Sans', sans-serif;
+      font-size: clamp(2.2rem, 5vw, 4rem);
+      letter-spacing: 2px;
+      text-shadow: 0 4px 20px rgba(0, 0, 0, 0.9);
+    }
+
+    #banner-sub {
+      font-size: clamp(1rem, 2vw, 1.35rem);
+      font-weight: 800;
+      margin-top: 6px;
+      color: #f8fafc;
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9);
+    }
+
+    .banner-levelup #banner-title {
+      background: linear-gradient(180deg, #fef08a, #f59e0b, #a855f7);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      filter: drop-shadow(0 0 18px rgba(245, 158, 11, 0.85));
+    }
+
+    .banner-boss #banner-title {
+      color: #ef4444;
+      text-shadow: 0 0 24px rgba(239, 68, 68, 0.95), 0 4px 12px #000;
+    }
+
+    /* =========================================
+       시작 화면 및 게임 오버 오버레이 모달
+       ========================================= */
+    .overlay-screen {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at center, rgba(13, 27, 62, 0.82) 0%, rgba(5, 7, 14, 0.94) 100%);
+      backdrop-filter: blur(7px);
+      z-index: 30;
+      padding: 20px;
+    }
+
+    .modal-card {
+      width: min(680px, 95vw);
+      max-height: 92vh;
+      overflow-y: auto;
+      background: linear-gradient(160deg, rgba(15, 23, 48, 0.96), rgba(7, 10, 22, 0.98));
+      border: 2px solid rgba(99, 102, 241, 0.55);
+      border-radius: 24px;
+      padding: 28px 32px;
+      text-align: center;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.85), 0 0 40px rgba(56, 189, 248, 0.18);
+    }
+
+    .game-title {
+      font-family: 'Black Han Sans', sans-serif;
+      font-size: clamp(1.9rem, 4.2vw, 3rem);
+      line-height: 1.2;
+      background: linear-gradient(180deg, #ffffff 10%, #38bdf8 55%, #a855f7 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      filter: drop-shadow(0 4px 16px rgba(168, 85, 247, 0.55));
+      margin-bottom: 10px;
+    }
+
+    .game-subtitle {
+      font-size: 0.98rem;
+      color: #94a3b8;
+      line-height: 1.6;
+      margin-bottom: 20px;
+    }
+
+    .info-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
+      margin-bottom: 22px;
+      text-align: left;
+    }
+
+    .info-box {
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid rgba(99, 102, 241, 0.35);
+      border-radius: 16px;
+      padding: 14px 16px;
+    }
+
+    .info-box h3 {
+      font-size: 0.95rem;
+      color: #38bdf8;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .info-box ul {
+      list-style: none;
+      font-size: 0.84rem;
+      color: #cbd5e1;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .primary-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      background: linear-gradient(135deg, #4f46e5, #9333ea, #0284c7);
+      background-size: 200% 200%;
+      color: #ffffff;
+      font-size: 1.15rem;
+      font-weight: 900;
+      padding: 14px 36px;
+      border: none;
+      border-radius: 999px;
+      cursor: pointer;
+      box-shadow: 0 8px 25px rgba(147, 51, 234, 0.55), inset 0 2px 4px rgba(255, 255, 255, 0.35);
+      transition: transform 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    .primary-btn:hover {
+      transform: translateY(-3px) scale(1.03);
+      box-shadow: 0 12px 32px rgba(56, 189, 248, 0.65);
+    }
+
+    .primary-btn:active {
+      transform: translateY(0) scale(0.98);
+    }
+
+    .result-stats {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+      margin: 20px 0 24px;
+    }
+
+    .stat-card {
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      border-radius: 14px;
+      padding: 12px;
+    }
+
+    .stat-card .label {
+      font-size: 0.8rem;
+      color: #94a3b8;
+    }
+
+    .stat-card .value {
+      font-size: 1.5rem;
+      font-weight: 900;
+      color: #38bdf8;
+      margin-top: 4px;
+    }
+
+    @keyframes popIn {
+      from { transform: scale(0.7); opacity: 0; }
+      to { transform: scale(1); opacity: 1; }
+    }
+
+    @media (max-width: 768px) {
+      .hud-top-left { min-width: 190px; padding: 8px 12px; }
+      .hud-bottom-right { display: none; }
+    }
+
+    /* =========================================
+       모바일 터치 조작 (터치 기기에서만 body.touch 로 활성화)
+       ========================================= */
+    html, body {
+      overscroll-behavior: none;
+      touch-action: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    #game-container { height: 100vh; height: 100dvh; }
+    .touch-only { display: none; }
+    body.touch .kb-only { display: none !important; }
+    body.touch span.touch-only { display: inline; }
+    body.touch li.touch-only { display: list-item; list-style: none; }
+    body.touch .modal-card { touch-action: pan-y; -webkit-overflow-scrolling: touch; }
+
+    #touch-ui { display: none; position: fixed; inset: 0; z-index: 20; pointer-events: none; }
+    body.touch.playing #touch-ui { display: block; }
+    #touch-ui * { touch-action: none; user-select: none; -webkit-user-select: none; }
+
+    .t-zone { position: absolute; top: 0; bottom: 0; pointer-events: auto; }
+    #t-move-zone { left: 0; width: 40%; }
+    #t-look-zone { right: 0; width: 60%; }
+
+    #t-stick-base {
+      position: absolute;
+      width: 120px; height: 120px;
+      border-radius: 50%;
+      background: rgba(8, 14, 30, 0.45);
+      border: 2px solid rgba(148, 163, 184, 0.55);
+      pointer-events: none;
+      left: calc(max(28px, env(safe-area-inset-left)) + 0px);
+      bottom: 24px;
+    }
+    #t-stick-knob {
+      position: absolute;
+      left: 50%; top: 50%;
+      width: 56px; height: 56px;
+      margin: -28px 0 0 -28px;
+      border-radius: 50%;
+      background: rgba(56, 189, 248, 0.6);
+      border: 2px solid rgba(255, 255, 255, 0.75);
+    }
+
+    .t-btn {
+      position: absolute;
+      pointer-events: auto;
+      border-radius: 50%;
+      border: 2px solid rgba(255, 255, 255, 0.7);
+      background: rgba(13, 27, 62, 0.62);
+      color: #fff;
+      font-weight: 900;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      line-height: 1.15;
+      text-align: center;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+    }
+    .t-btn small { font-size: 0.7rem; font-weight: 700; opacity: 0.9; }
+    .t-btn.pressed { background: rgba(56, 189, 248, 0.8); transform: scale(0.94); }
+    #t-attack { width: 92px; height: 92px; right: calc(max(22px, env(safe-area-inset-right)) + 0px); bottom: 88px; font-size: 1.1rem; background: rgba(190, 30, 60, 0.6); }
+    #t-jump { width: 76px; height: 76px; right: calc(max(22px, env(safe-area-inset-right)) + 104px); bottom: 88px; font-size: 1rem; }
+    #t-ult { width: 68px; height: 68px; right: calc(max(22px, env(safe-area-inset-right)) + 30px); bottom: 190px; font-size: 0.95rem; background: rgba(120, 50, 200, 0.62); }
+
+    body.touch .hud-top-left { top: max(10px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); min-width: 200px; padding: 8px 12px; gap: 6px; }
+    body.touch .hud-top-right { top: max(10px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); }
+    body.touch .hud-bottom-left { bottom: auto; left: auto; top: 64px; right: max(12px, env(safe-area-inset-right)); flex-direction: row-reverse; align-items: flex-start; transform: scale(0.62); transform-origin: top right; }
+    body.touch .hud-bottom-right { left: 160px; right: auto; bottom: 8px; width: max-content; max-width: 450px; padding: 4px 8px; font-size: 0.62rem; gap: 4px 8px; flex-wrap: wrap; }
+    body.touch .icon-btn { min-height: 44px; }
+
+    @media (pointer: coarse) and (max-height: 500px) {
+      .overlay-screen { padding: 8px; }
+      .modal-card { padding: 12px 18px; max-height: 96vh; max-height: 96dvh; }
+      .game-title { font-size: 1.25rem; margin-bottom: 2px; }
+      .game-subtitle { font-size: 0.72rem; line-height: 1.35; margin-bottom: 6px; }
+      .info-grid { gap: 8px; margin-bottom: 8px; }
+      .info-box { padding: 6px 10px; }
+      .info-box h3 { font-size: 0.85rem; margin-bottom: 4px; }
+      .info-box ul { font-size: 0.72rem; gap: 3px; }
+      .info-box li { margin-bottom: 3px; }
+      .result-stats { margin: 8px 0 10px; }
+      .primary-btn { padding: 8px 24px; font-size: 1rem; }
+    }
+
+    #rotate-notice {
+      display: none; position: fixed; inset: 0; z-index: 100;
+      background: #05070e; color: #e2e8f0;
+      align-items: center; justify-content: center; text-align: center;
+      font-size: 1.3rem; font-weight: 800; padding: 24px; line-height: 1.6;
+    }
+    @media (orientation: portrait) {
+      body.touch #rotate-notice { display: flex; }
+    }
+  </style>
+<style id="compact-touch-ui">
+body.touch .hud-top-left { zoom: 0.6; }
+body.touch .hud-top-center, body.touch .hud-top-right { zoom: 0.7; }
+body.touch .hud-bottom-left { top: 44px; transform: scale(0.5); }
+body.touch .hud-bottom-right { display: none; }
+#t-attack { width: 70px; height: 70px; bottom: 80px; font-size: 0.95rem; }
+#t-jump { width: 58px; height: 58px; right: calc(max(22px, env(safe-area-inset-right)) + 80px); bottom: 80px; font-size: 0.85rem; }
+#t-ult { width: 54px; height: 54px; right: calc(max(22px, env(safe-area-inset-right)) + 8px); bottom: 160px; font-size: 0.8rem; }
+.t-btn { opacity: 0.9; }
+.t-btn small { font-size: 0.58rem; }
+</style>
+</head>
+<body>
+  <div id="game-container">
+    <!-- 피격 / 필살기 화면 이펙트 -->
+    <div id="damage-flash"></div>
+    <div id="ult-flash"></div>
+
+    <!-- 게임 내 HUD -->
+    <div id="hud">
+      <!-- 좌측 상단: 체력, 필살기, 레벨, 점수 -->
+      <div class="hud-top-left">
+        <div class="player-header">
+          <span class="level-badge" id="hud-level">Lv. 1</span>
+          <span class="score-text" id="hud-score">0 PTS</span>
+        </div>
+
+        <div class="bar-wrap">
+          <div class="bar-label">
+            <span>체력 (HP)</span>
+            <span id="hud-hp-text">100 / 100</span>
+          </div>
+          <div class="bar-bg">
+            <div class="hp-fill" id="hud-hp-bar"></div>
+          </div>
+        </div>
+
+        <div class="bar-wrap">
+          <div class="bar-label">
+            <span><span class="kb-only">염력 필살기 [Q]</span><span class="touch-only">염력 필살기</span></span>
+            <span id="hud-ult-text">100%</span>
+          </div>
+          <div class="bar-bg">
+            <div class="ult-fill ult-ready" id="hud-ult-bar"></div>
+          </div>
+        </div>
+
+        <div class="sub-stats">
+          <span>퇴치한 귀신: <strong id="hud-ghosts">0</strong></span>
+          <span>처치한 보스: <strong id="hud-bosses">0</strong></span>
+        </div>
+      </div>
+
+      <!-- 중앙 상단: 웨이브 진행도 & 보스 HP -->
+      <div class="hud-top-center">
+        <div id="wave-box">보스 출현까지 남은 귀신: 6마리</div>
+        <div id="boss-hp-container">
+          <div class="boss-title">
+            <span id="boss-name">👹 원혼 대장군 (Lv.1 BOSS)</span>
+            <span id="boss-hp-text">200 / 200</span>
+          </div>
+          <div class="boss-bar-bg">
+            <div class="boss-hp-fill" id="boss-hp-bar"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 우측 상단: 사운드 토글 -->
+      <div class="hud-top-right">
+        <button class="icon-btn" id="btn-mute">🔊 효과음 ON</button>
+      </div>
+
+      <!-- 좌측 하단: 고추 & 프로틴 버프 타이머 -->
+      <div class="hud-bottom-left">
+        <div class="buff-card buff-chili" id="buff-chili">
+          <span class="buff-icon">🌶️</span>
+          <div class="buff-info">
+            <span>고추 (2배 스피드!)</span>
+            <span class="buff-timer" id="timer-chili">10.0s</span>
+          </div>
+        </div>
+        <div class="buff-card buff-protein" id="buff-protein">
+          <span class="buff-icon">🥤</span>
+          <div class="buff-info">
+            <span>프로틴 (2배 힘!)</span>
+            <span class="buff-timer" id="timer-protein">10.0s</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 우측 하단: 조작 안내 -->
+      <div class="hud-bottom-right">
+        <span class="kb-only"><span class="key-tag">W A S D</span>이동</span>
+        <span class="kb-only"><span class="key-tag">SPACE</span>점프 (2단 가능)</span>
+        <span class="kb-only"><span class="key-tag">클릭 / F</span>염력 공격</span>
+        <span class="kb-only"><span class="key-tag">Q</span>염력 필살기</span>
+        <span class="touch-only"><span class="key-tag">왼쪽 조이스틱</span>이동</span>
+        <span class="touch-only"><span class="key-tag">점프 버튼</span>점프 (2단 가능)</span>
+        <span class="touch-only"><span class="key-tag">공격 버튼</span>염력 공격</span>
+        <span class="touch-only"><span class="key-tag">필살기 버튼</span>염력 필살기</span>
+      </div>
+
+      <!-- 중앙 이벤트 배너 -->
+      <div id="center-banner">
+        <div id="banner-title">LEVEL UP!</div>
+        <div id="banner-sub">보스 퇴치 성공! 능력치가 상승했습니다!</div>
+      </div>
+    </div>
+
+    <!-- 시작 화면 오버레이 -->
+    <div class="overlay-screen" id="start-screen">
+      <div class="modal-card">
+        <h1 class="game-title">빡빡이 아저씨의<br />폐가 귀신 퇴치 대작전</h1>
+        <p class="game-subtitle">
+          부서진 PC와 음산한 등불이 가득한 어둠의 폐가!<br />
+          강력한 <strong>염력</strong>으로 귀신들을 잡고, 레이저를 피하며<br />
+          보스 귀신을 쓰러뜨려 끝없이 레벨업하세요!
+        </p>
+
+        <div class="info-grid">
+          <div class="info-box">
+            <h3>🎮 조작 방법</h3>
+            <ul>
+              <li class="kb-only"><span class="key-tag">W A S D</span> 상하(깊이) / 좌우 횡스크롤 이동</li>
+              <li class="kb-only"><span class="key-tag">SPACE</span> 점프 (공중에서 한 번 더 2단 점프!)</li>
+              <li class="kb-only"><span class="key-tag">마우스 클릭</span> 또는 <span class="key-tag">F / J</span> 염력 바위/에너지 발사</li>
+              <li class="kb-only"><span class="key-tag">Q</span> <strong>필살기</strong> (주변 귀신 흡수 퇴치 + 레이저 소멸)</li>
+              <li class="touch-only"><span class="key-tag">왼쪽 조이스틱</span> 상하(깊이) / 좌우 횡스크롤 이동</li>
+              <li class="touch-only"><span class="key-tag">점프 버튼</span> 점프 (공중에서 한 번 더 2단 점프!)</li>
+              <li class="touch-only"><span class="key-tag">공격 버튼</span> 누르고 있으면 연속 염력 바위/에너지 발사</li>
+              <li class="touch-only"><span class="key-tag">필살기 버튼</span> <strong>필살기</strong> (주변 귀신 흡수 퇴치 + 레이저 소멸)</li>
+              <li class="touch-only"><span class="key-tag">오른쪽 빈 화면 드래그</span> 카메라 시점 미세 조절</li>
+            </ul>
+          </div>
+          <div class="info-box">
+            <h3>🔥 보상 아이템 & 규칙</h3>
+            <ul>
+              <li>🌶️ <strong>고추</strong>: 10초간 <strong>2배 스피드</strong> + 화염 오라!</li>
+              <li>🥤 <strong>프로틴</strong>: 10초간 <strong>2배 힘</strong> + 거대 염력탄!</li>
+              <li>⚡ <strong>귀신 레이저</strong>: 점프나 이동으로 회피하세요.</li>
+              <li>👹 <strong>보스 퇴치</strong>: 보스를 잡을 때마다 <strong>레벨업!</strong></li>
+            </ul>
+          </div>
+        </div>
+
+        <button class="primary-btn" id="btn-start">👻 폐가 입장하기 (게임 시작)</button>
+      </div>
+    </div>
+
+    <!-- 게임 오버 화면 오버레이 -->
+    <div class="overlay-screen" id="gameover-screen" style="display: none;">
+      <div class="modal-card">
+        <h1 class="game-title" style="background: linear-gradient(180deg, #fca5a5, #ef4444); -webkit-background-clip: text;">퇴치 작전 종료!</h1>
+        <p class="game-subtitle">폐가의 원혼들이 너무 강력했습니다... 다시 도전해 보세요!</p>
+
+        <div class="result-stats">
+          <div class="stat-card">
+            <div class="label">최종 레벨</div>
+            <div class="value" id="res-level">Lv. 1</div>
+          </div>
+          <div class="stat-card">
+            <div class="label">최종 점수</div>
+            <div class="value" id="res-score">0</div>
+          </div>
+          <div class="stat-card">
+            <div class="label">퇴치한 귀신</div>
+            <div class="value" id="res-ghosts">0마리</div>
+          </div>
+          <div class="stat-card">
+            <div class="label">처치한 보스</div>
+            <div class="value" id="res-bosses">0마리</div>
+          </div>
+        </div>
+
+        <button class="primary-btn" id="btn-restart">🔥 다시 폐가 들어가기</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="touch-ui">
+    <div class="t-zone" id="t-look-zone"></div>
+    <div class="t-zone" id="t-move-zone"></div>
+    <div id="t-stick-base"><div id="t-stick-knob"></div></div>
+    <button class="t-btn" id="t-jump" data-key="Space">점프<small>2단 가능</small></button>
+    <button class="t-btn" id="t-attack" data-key="KeyF">공격<small>꾹 누르기</small></button>
+    <button class="t-btn" id="t-ult" data-key="KeyQ">필살기</button>
+  </div>
+  <div id="rotate-notice">휴대폰을 가로로 돌려 주세요<br />(화면 자동 회전을 켜 주세요)</div>
+
+  <script>
+    /**
+     * ============================================================================
+     * 빡빡이 아저씨의 폐가 귀신 퇴치 대작전 (3D 횡스크롤 아케이드)
+     * 기술 스택: HTML5, CSS3, JavaScript (ES6+), Three.js, Web Audio API
+     * ============================================================================
+     */
+
+    // ============================================================================
+    // 1. Web Audio API 기반 프로시저럴 사운드 매니저 (외부 파일 없이 효과음 생성)
+    // ============================================================================
+    class SoundManager {
+      constructor() {
+        this.ctx = null;
+        this.muted = false;
+      }
+
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) {
+            this.ctx = new AudioCtx();
+          }
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      }
+
+      toggleMute() {
+        this.muted = !this.muted;
+        return this.muted;
+      }
+
+      playTone(freqStart, freqEnd, duration, type = 'sine', volume = 0.15) {
+        if (this.muted || !this.ctx) return;
+        try {
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freqStart, now);
+          osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), now + duration);
+
+          gain.gain.setValueAtTime(volume, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + duration);
+        } catch (e) {
+          // 오디오 컨텍스트 예외 무시
+        }
+      }
+
+      // 염력 공격 사운드
+      playPsychicShot(powered = false) {
+        this.playTone(powered ? 320 : 480, powered ? 110 : 180, 0.18, 'triangle', powered ? 0.22 : 0.14);
+        this.playTone(powered ? 640 : 880, 220, 0.12, 'sine', 0.08);
+      }
+
+      // 점프 사운드
+      playJump() {
+        this.playTone(220, 520, 0.14, 'sine', 0.12);
+      }
+
+      // 귀신 레이저 발사 사운드
+      playLaser() {
+        this.playTone(980, 210, 0.22, 'sawtooth', 0.08);
+      }
+
+      // 귀신 피격 / 퇴치 사운드
+      playGhostHit() {
+        this.playTone(300, 120, 0.1, 'square', 0.09);
+      }
+
+      playGhostDefeat() {
+        this.playTone(520, 1040, 0.18, 'sine', 0.13);
+        setTimeout(() => this.playTone(780, 1320, 0.18, 'triangle', 0.1), 70);
+      }
+
+      // 플레이어 피격 사운드
+      playPlayerHit() {
+        this.playTone(160, 45, 0.28, 'sawtooth', 0.22);
+      }
+
+      // 아이템 획득 사운드 (고추 / 프로틴)
+      playItemPickup() {
+        this.playTone(523, 659, 0.1, 'sine', 0.16);
+        setTimeout(() => this.playTone(659, 784, 0.12, 'sine', 0.16), 80);
+        setTimeout(() => this.playTone(784, 1046, 0.18, 'triangle', 0.18), 160);
+      }
+
+      // 필살기 (Q) 웅장한 염력 폭발음
+      playUltimate() {
+        this.playTone(180, 40, 0.75, 'sawtooth', 0.26);
+        this.playTone(440, 120, 0.65, 'triangle', 0.22);
+        setTimeout(() => this.playTone(880, 220, 0.5, 'sine', 0.18), 120);
+      }
+
+      // 보스 처치 및 레벨업 팡파레
+      playLevelUp() {
+        const notes = [523.25, 659.25, 783.99, 1046.5];
+        notes.forEach((n, idx) => {
+          setTimeout(() => this.playTone(n, n * 1.02, 0.25, 'triangle', 0.18), idx * 110);
+        });
+      }
+
+      // 보스 등장 경고음
+      playBossWarning() {
+        this.playTone(150, 90, 0.45, 'sawtooth', 0.2);
+        setTimeout(() => this.playTone(140, 75, 0.55, 'sawtooth', 0.22), 480);
+      }
+    }
+
+    const sound = new SoundManager();
+
+    // ============================================================================
+    // 2. 전역 게임 상태 및 상수 설정
+    // ============================================================================
+    const CONFIG = {
+      STAGE_MIN_X: -28,
+      STAGE_MAX_X: 28,
+      STAGE_MIN_Z: -2.8,
+      STAGE_MAX_Z: 2.8,
+      GRAVITY: -28,
+      JUMP_VELOCITY: 12.2,
+      BASE_SPEED: 8.5,
+      BASE_DAMAGE: 22,
+      BUFF_DURATION: 10.0,
+      ULT_MAX: 100
+    };
+
+    const state = {
+      running: false,
+      gameOver: false,
+      level: 1,
+      score: 0,
+      ghostsCaught: 0,
+      bossesDefeated: 0,
+      waveKills: 0,
+      waveTarget: 6,
+      bossActive: false,
+
+      hp: 100,
+      maxHp: 100,
+      ultGauge: 100,
+      invincibleTimer: 0,
+      shootCooldown: 0,
+
+      // 보상 버프 타이머 (초)
+      chiliTimer: 0,   // 고추: 2배 스피드
+      proteinTimer: 0, // 프로틴: 2배 힘
+
+      // 화면 흔들림 강도
+      shakeTime: 0,
+      shakeIntensity: 0,
+
+      // 스폰 타이머
+      ghostSpawnTimer: 1.0,
+      itemSpawnTimer: 8.0,
+
+      // 마우스 카메라 각도 미세 조작 (우클릭 드래그)
+      camYawOffset: 0,
+      camPitchOffset: 0,
+      isDraggingCam: false,
+      lastMouseX: 0,
+      lastMouseY: 0
+    };
+
+    // 입력 상태
+    const keys = {
+      w: false, a: false, s: false, d: false,
+      f: false, j: false
+    };
+    let mouseDownLeft = false;
+
+    // Three.js 핵심 객체
+    let scene, camera, renderer, clock;
+    let playerGroup, playerParts = {};
+    let playerPos = new THREE.Vector3(0, 0, 0);
+    let playerVel = new THREE.Vector3(0, 0, 0);
+    let playerFacing = 1; // 1: 오른쪽, -1: 왼쪽
+    let jumpsRemaining = 2;
+
+    // 동적 엔티티 배열
+    let ghosts = [];
+    let boss = null;
+    let playerProjectiles = [];
+    let enemyLasers = [];
+    let collectibles = [];
+    let particles = [];
+    let ultWaves = [];
+    let lanterns = [];
+    let bgMistParticles;
+
+    // DOM 요소 캐시
+    const dom = {
+      container: document.getElementById('game-container'),
+      hud: document.getElementById('hud'),
+      startScreen: document.getElementById('start-screen'),
+      gameoverScreen: document.getElementById('gameover-screen'),
+      damageFlash: document.getElementById('damage-flash'),
+      ultFlash: document.getElementById('ult-flash'),
+      hudLevel: document.getElementById('hud-level'),
+      hudScore: document.getElementById('hud-score'),
+      hudHpText: document.getElementById('hud-hp-text'),
+      hudHpBar: document.getElementById('hud-hp-bar'),
+      hudUltText: document.getElementById('hud-ult-text'),
+      hudUltBar: document.getElementById('hud-ult-bar'),
+      hudGhosts: document.getElementById('hud-ghosts'),
+      hudBosses: document.getElementById('hud-bosses'),
+      waveBox: document.getElementById('wave-box'),
+      bossHpContainer: document.getElementById('boss-hp-container'),
+      bossName: document.getElementById('boss-name'),
+      bossHpText: document.getElementById('boss-hp-text'),
+      bossHpBar: document.getElementById('boss-hp-bar'),
+      buffChili: document.getElementById('buff-chili'),
+      timerChili: document.getElementById('timer-chili'),
+      buffProtein: document.getElementById('buff-protein'),
+      timerProtein: document.getElementById('timer-protein'),
+      centerBanner: document.getElementById('center-banner'),
+      bannerTitle: document.getElementById('banner-title'),
+      bannerSub: document.getElementById('banner-sub'),
+      btnStart: document.getElementById('btn-start'),
+      btnRestart: document.getElementById('btn-restart'),
+      btnMute: document.getElementById('btn-mute'),
+      resLevel: document.getElementById('res-level'),
+      resScore: document.getElementById('res-score'),
+      resGhosts: document.getElementById('res-ghosts'),
+      resBosses: document.getElementById('res-bosses')
+    };
+
+    // ============================================================================
+    // 3. Three.js 씬 초기화 및 폐가 배경 구축 (참고 이미지 기반)
+    // ============================================================================
+    function initThree() {
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x050814);
+      // 검정과 깊은 남색의 안개로 음산한 폐가 분위기 연출
+      scene.fog = new THREE.FogExp2(0x09132c, 0.032);
+
+      camera = new THREE.PerspectiveCamera(
+        52,
+        window.innerWidth / window.innerHeight,
+        0.1,
+        150
+      );
+      camera.position.set(0, 5.2, 13.5);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      dom.container.appendChild(renderer.domElement);
+
+      clock = new THREE.Clock();
+
+      setupLights();
+      buildHauntedEnvironment();
+      buildPlayerCharacter();
+    }
+
+    /**
+     * 어두운 남색 주조명 + 보라/청록 포인트 조명 설정
+     */
+    function setupLights() {
+      const ambient = new THREE.AmbientLight(0x1e2e5c, 1.35);
+      scene.add(ambient);
+
+      const moonDir = new THREE.DirectionalLight(0x7dd3fc, 1.1);
+      moonDir.position.set(10, 22, 12);
+      moonDir.castShadow = true;
+      moonDir.shadow.mapSize.width = 1024;
+      moonDir.shadow.mapSize.height = 1024;
+      scene.add(moonDir);
+
+      // 하단 은은한 남보라 반사광
+      const hemi = new THREE.HemisphereLight(0x38bdf8, 0x090d1f, 0.7);
+      scene.add(hemi);
+    }
+
+    /**
+     * 참고 이미지(전통 폐가 + 부서진 PC방 모니터/키보드 + 매달린 등불 + 격자 창문) 3D 배경 생성
+     */
+    function buildHauntedEnvironment() {
+      // 1) 어두운 나무/콘크리트 폐가 바닥
+      const floorGeo = new THREE.PlaneGeometry(80, 20);
+      const floorMat = new THREE.MeshStandardMaterial({
+        color: 0x0a1020,
+        roughness: 0.85,
+        metalness: 0.2
+      });
+      const floor = new THREE.Mesh(floorGeo, floorMat);
+      floor.rotation.x = -Math.PI / 2;
+      floor.receiveShadow = true;
+      scene.add(floor);
+
+      // 바닥 타일/격자 느낌을 주는 얇은 어두운 남색 라인
+      const grid = new THREE.GridHelper(76, 38, 0x1e3a8a, 0x0f172a);
+      grid.position.y = 0.01;
+      grid.scale.z = 0.25;
+      scene.add(grid);
+
+      // 2) 뒤쪽 폐가 벽면 (고택 목조 벽)
+      const backWallGeo = new THREE.BoxGeometry(80, 18, 0.8);
+      const darkWoodMat = new THREE.MeshStandardMaterial({
+        color: 0x0d1528,
+        roughness: 0.9,
+        metalness: 0.1
+      });
+      const backWall = new THREE.Mesh(backWallGeo, darkWoodMat);
+      backWall.position.set(0, 8.5, -6.5);
+      scene.add(backWall);
+
+      // 2층 난간 및 들보 (참고 이미지의 전통 2층 회랑 느낌)
+      const balconyMat = new THREE.MeshStandardMaterial({ color: 0x111c36, roughness: 0.8 });
+      const balconyFloor = new THREE.Mesh(new THREE.BoxGeometry(80, 0.5, 2.5), balconyMat);
+      balconyFloor.position.set(0, 6.2, -5.2);
+      scene.add(balconyFloor);
+
+      const topBeam = new THREE.Mesh(new THREE.BoxGeometry(80, 0.8, 1.2), balconyMat);
+      topBeam.position.set(0, 12.2, -4.5);
+      scene.add(topBeam);
+
+      // 3) 반복 배치: 목조 기둥, 푸른 격자 창문, 흔들리는 등불, 부서진 PC 책상
+      const pillarMat = new THREE.MeshStandardMaterial({ color: 0x131f3a, roughness: 0.85 });
+      const windowGlowMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.35 });
+      const frameMat = new THREE.MeshStandardMaterial({ color: 0x070c18 });
+      const deskMat = new THREE.MeshStandardMaterial({ color: 0x151e33, roughness: 0.7 });
+      const monitorCaseMat = new THREE.MeshStandardMaterial({ color: 0x0b0f1c, roughness: 0.5 });
+
+      for (let x = -30; x <= 30; x += 6) {
+        // 웅장한 목조 기둥
+        const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.9, 14, 0.9), pillarMat);
+        pillar.position.set(x, 7, -5.5);
+        scene.add(pillar);
+
+        // 차가운 푸른빛이 새어 나오는 전통 격자 창문
+        const winGroup = new THREE.Group();
+        const pane = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 3.6), windowGlowMat);
+        winGroup.add(pane);
+        // 격자 살
+        for (let gy = -1.2; gy <= 1.2; gy += 0.8) {
+          const barH = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.08, 0.1), frameMat);
+          barH.position.y = gy;
+          winGroup.add(barH);
+        }
+        for (let gx = -1.1; gx <= 1.1; gx += 0.73) {
+          const barV = new THREE.Mesh(new THREE.BoxGeometry(0.08, 3.7, 0.1), frameMat);
+          barV.position.x = gx;
+          winGroup.add(barV);
+        }
+        winGroup.position.set(x + 3, 3.6, -6.05);
+        scene.add(winGroup);
+
+        // 매달린 등불 (붉은빛 & 따뜻한 흰빛 교차 배치)
+        const isWarm = (Math.abs(x) % 12 === 0);
+        const lanternColor = isWarm ? 0xffddaa : 0xff4455;
+        const lanternPivot = new THREE.Group();
+        lanternPivot.position.set(x + 1.5, 11.8, -3.5);
+
+        const cord = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.03, 0.03, 2.2, 6),
+          new THREE.MeshBasicMaterial({ color: 0x222233 })
+        );
+        cord.position.y = -1.1;
+        lanternPivot.add(cord);
+
+        const lanternBody = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.32, 0.32, 0.85, 10),
+          new THREE.MeshBasicMaterial({ color: lanternColor })
+        );
+        lanternBody.position.y = -2.4;
+        lanternPivot.add(lanternBody);
+
+        // 등불 주변 은은한 빛 (일부 등불에만 PointLight 적용해 성능 최적화)
+        if (Math.abs(x) <= 18 && Math.abs(x) % 12 === 0) {
+          const lLight = new THREE.PointLight(lanternColor, 1.4, 14);
+          lLight.position.y = -2.4;
+          lanternPivot.add(lLight);
+        }
+
+        lanternPivot.userData = { phase: Math.random() * Math.PI * 2 };
+        lanterns.push(lanternPivot);
+        scene.add(lanternPivot);
+
+        // 배경 쪽 부서진 PC방 책상 & 깨진 모니터들 (참고 이미지 디테일 구현)
+        const desk = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.18, 1.6), deskMat);
+        desk.position.set(x + 2, 1.1, -4.2);
+        desk.rotation.z = (Math.random() - 0.5) * 0.08;
+        scene.add(desk);
+
+        // 깨진 모니터
+        const mon = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.72, 0.12), monitorCaseMat);
+        mon.position.set(x + 2 + (Math.random() - 0.5), 1.55, -4.3);
+        mon.rotation.y = (Math.random() - 0.5) * 0.5;
+        mon.rotation.z = (Math.random() - 0.5) * 0.25;
+        scene.add(mon);
+
+        // 모니터 화면 글리치 불빛
+        const screenColors = [0x0ea5e9, 0x22c55e, 0xef4444, 0x6366f1];
+        const scrColor = screenColors[Math.floor(Math.random() * screenColors.length)];
+        const screen = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.95, 0.58),
+          new THREE.MeshBasicMaterial({ color: scrColor, transparent: true, opacity: 0.45 })
+        );
+        screen.position.z = 0.07;
+        mon.add(screen);
+
+        // 바닥에 부서져 굴러다니는 키보드 조각들 (참고 이미지 2번의 부서진 키보드 오마주)
+        const kbHalf1 = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.06, 0.28), monitorCaseMat);
+        kbHalf1.position.set(x + 1.2, 0.04, -3.1 + Math.random() * 0.6);
+        kbHalf1.rotation.y = Math.random() * Math.PI;
+        scene.add(kbHalf1);
+
+        const kbHalf2 = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.06, 0.28), monitorCaseMat);
+        kbHalf2.position.set(x + 1.9, 0.04, -2.9 + Math.random() * 0.5);
+        kbHalf2.rotation.y = Math.random() * Math.PI;
+        scene.add(kbHalf2);
+      }
+
+      // 4) 공기 중에 떠다니는 음산한 청록빛 영혼 입자(안개 파티클)
+      const mistCount = 240;
+      const mistGeo = new THREE.BufferGeometry();
+      const mistPositions = new Float32Array(mistCount * 3);
+      for (let i = 0; i < mistCount; i++) {
+        mistPositions[i * 3] = (Math.random() - 0.5) * 70;
+        mistPositions[i * 3 + 1] = Math.random() * 11 + 0.3;
+        mistPositions[i * 3 + 2] = (Math.random() - 0.5) * 12 - 1;
+      }
+      mistGeo.setAttribute('position', new THREE.BufferAttribute(mistPositions, 3));
+      const mistMat = new THREE.PointsMaterial({
+        color: 0x7dd3fc,
+        size: 0.14,
+        transparent: true,
+        opacity: 0.55
+      });
+      bgMistParticles = new THREE.Points(mistGeo, mistMat);
+      scene.add(bgMistParticles);
+    }
+
+    // ============================================================================
+    // 4. 빡빡이 아저씨 3D 캐릭터 제작 (참고 이미지 스타일 반영)
+    // ============================================================================
+    function buildPlayerCharacter() {
+      playerGroup = new THREE.Group();
+
+      const skinMat = new THREE.MeshStandardMaterial({ color: 0xe6a882, roughness: 0.6 });
+      const buzzMat = new THREE.MeshStandardMaterial({ color: 0x3b302b, roughness: 0.9 });
+      const blackClothMat = new THREE.MeshStandardMaterial({ color: 0x151822, roughness: 0.75 });
+      const backpackMat = new THREE.MeshStandardMaterial({ color: 0x242c42, roughness: 0.8 });
+      const shoeMat = new THREE.MeshStandardMaterial({ color: 0x11131a, roughness: 0.7 });
+      const psychicMat = new THREE.MeshBasicMaterial({ color: 0xa855f7, transparent: true, opacity: 0.85 });
+      const psychicInnerMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.9 });
+
+      // 몸통 (검은 민소매 나시 + 근육질 상체)
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.15, 0.55), blackClothMat);
+      torso.position.y = 1.6;
+      torso.castShadow = true;
+      playerGroup.add(torso);
+      playerParts.torso = torso;
+
+      // 백팩 (어깨끈 포함)
+      const backpack = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.92, 0.32), backpackMat);
+      backpack.position.set(0, 1.65, -0.38);
+      playerGroup.add(backpack);
+
+      // 머리 (빡빡이 반삭 헤어스타일)
+      const headGroup = new THREE.Group();
+      headGroup.position.y = 2.48;
+
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.38, 16, 16), skinMat);
+      head.scale.set(0.95, 1.05, 0.95);
+      headGroup.add(head);
+
+      // 짧은 반삭 머리카락 캡
+      const buzzHair = new THREE.Mesh(
+        new THREE.SphereGeometry(0.395, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.56),
+        buzzMat
+      );
+      buzzHair.position.y = 0.04;
+      buzzHair.rotation.x = -0.15;
+      headGroup.add(buzzHair);
+
+      // 결연한 눈 & 눈썹
+      const eyeMat = new THREE.MeshBasicMaterial({ color: 0x1a120b });
+      const leftEye = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, 0.05), eyeMat);
+      leftEye.position.set(-0.13, 0.02, 0.34);
+      const rightEye = leftEye.clone();
+      rightEye.position.x = 0.13;
+      headGroup.add(leftEye, rightEye);
+
+      const leftBrow = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.035, 0.05), buzzMat);
+      leftBrow.position.set(-0.13, 0.09, 0.35);
+      leftBrow.rotation.z = -0.2;
+      const rightBrow = leftBrow.clone();
+      rightBrow.position.x = 0.13;
+      rightBrow.rotation.z = 0.2;
+      headGroup.add(leftBrow, rightBrow);
+
+      playerGroup.add(headGroup);
+      playerParts.head = headGroup;
+
+      // 팔 생성 헬퍼 (근육질 팔 + 검은 반장갑 + 보라-파랑 염력 구체!)
+      function createArm(side) {
+        const armPivot = new THREE.Group();
+        armPivot.position.set(side * 0.66, 2.02, 0);
+
+        // 어깨 근육
+        const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 10), skinMat);
+        armPivot.add(shoulder);
+
+        // 팔뚝
+        const upperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.13, 0.78, 10), skinMat);
+        upperArm.position.y = -0.38;
+        armPivot.add(upperArm);
+
+        // 검은 반장갑 주먹
+        const glove = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.24, 0.24), blackClothMat);
+        glove.position.y = -0.82;
+        armPivot.add(glove);
+
+        // 손 주변을 감싸는 염력 에너지 구체 (보라 + 하늘색)
+        const orbOuter = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 12), psychicMat);
+        orbOuter.position.y = -0.85;
+        const orbInner = new THREE.Mesh(new THREE.OctahedronGeometry(0.18, 0), psychicInnerMat);
+        orbInner.position.y = -0.85;
+        armPivot.add(orbOuter, orbInner);
+
+        armPivot.userData = { orbOuter, orbInner };
+        return armPivot;
+      }
+
+      playerParts.leftArm = createArm(-1);
+      playerParts.rightArm = createArm(1);
+      playerGroup.add(playerParts.leftArm, playerParts.rightArm);
+
+      // 하체 (검은 반바지 + 탄탄한 다리 + 검은 신발)
+      function createLeg(side) {
+        const legPivot = new THREE.Group();
+        legPivot.position.set(side * 0.26, 1.0, 0);
+
+        const shortsLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.19, 0.48, 10), blackClothMat);
+        shortsLeg.position.y = -0.22;
+        legPivot.add(shortsLeg);
+
+        const calf = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.11, 0.5, 10), skinMat);
+        calf.position.y = -0.66;
+        legPivot.add(calf);
+
+        const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.18, 0.4), shoeMat);
+        shoe.position.set(0, -0.92, 0.07);
+        legPivot.add(shoe);
+
+        return legPivot;
+      }
+
+      playerParts.leftLeg = createLeg(-1);
+      playerParts.rightLeg = createLeg(1);
+      playerGroup.add(playerParts.leftLeg, playerParts.rightLeg);
+
+      // 고추(2배 스피드) 화염 오라 링
+      const chiliAura = new THREE.Mesh(
+        new THREE.TorusGeometry(0.95, 0.07, 8, 24),
+        new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.85 })
+      );
+      chiliAura.rotation.x = Math.PI / 2;
+      chiliAura.position.y = 0.25;
+      chiliAura.visible = false;
+      playerGroup.add(chiliAura);
+      playerParts.chiliAura = chiliAura;
+
+      // 프로틴(2배 힘) 황금-청색 파워 오라
+      const proteinAura = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.05, 0.85, 2.7, 16, 1, true),
+        new THREE.MeshBasicMaterial({
+          color: 0xfacc15,
+          transparent: true,
+          opacity: 0.28,
+          side: THREE.DoubleSide
+        })
+      );
+      proteinAura.position.y = 1.4;
+      proteinAura.visible = false;
+      playerGroup.add(proteinAura);
+      playerParts.proteinAura = proteinAura;
+
+      // 플레이어 주변 은은한 보라색 염력 조명
+      const pLight = new THREE.PointLight(0x8b5cf6, 1.6, 8);
+      pLight.position.set(0, 1.8, 0.5);
+      playerGroup.add(pLight);
+      playerParts.light = pLight;
+
+      scene.add(playerGroup);
+    }
+
+    // ============================================================================
+    // 5. 적(잡귀신 & 보스 귀신) 및 보상 아이템(고추 & 프로틴) 생성 함수
+    // ============================================================================
+
+    /**
+     * 일반 귀신 (잡귀신) 생성
+     */
+    function spawnGhost() {
+      const group = new THREE.Group();
+
+      // 반투명 청록/남색 유령 몸체
+      const ghostMat = new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        emissive: 0x0c4a6e,
+        emissiveIntensity: 0.8,
+        transparent: true,
+        opacity: 0.78,
+        roughness: 0.3
+      });
+
+      const body = new THREE.Mesh(new THREE.ConeGeometry(0.62, 1.85, 12), ghostMat);
+      body.rotation.x = Math.PI;
+      body.position.y = 0.9;
+      group.add(body);
+
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.55, 14, 14), ghostMat);
+      head.position.y = 1.65;
+      group.add(head);
+
+      // 으스스하게 빛나는 붉은/노란 눈
+      const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff2a55 });
+      const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), eyeMat);
+      eyeL.position.set(-0.2, 1.72, 0.46);
+      const eyeR = eyeL.clone();
+      eyeR.position.x = 0.2;
+      group.add(eyeL, eyeR);
+
+      // 레이저 충전 시 빛나는 텔레그래프 코어
+      const chargeOrb = new THREE.Mesh(
+        new THREE.SphereGeometry(0.24, 10, 10),
+        new THREE.MeshBasicMaterial({ color: 0xff1e56, transparent: true, opacity: 0.0 })
+      );
+      chargeOrb.position.set(0, 1.4, 0.55);
+      group.add(chargeOrb);
+
+      // 플레이어 왼쪽 또는 오른쪽 바깥에서 등장
+      const side = Math.random() < 0.5 ? -1 : 1;
+      const spawnX = THREE.MathUtils.clamp(
+        playerPos.x + side * (11 + Math.random() * 6),
+        CONFIG.STAGE_MIN_X + 2,
+        CONFIG.STAGE_MAX_X - 2
+      );
+      const spawnZ = (Math.random() - 0.5) * 4.2;
+      const baseY = 0.9 + Math.random() * 1.4;
+      group.position.set(spawnX, baseY, spawnZ);
+
+      scene.add(group);
+
+      const maxHp = 35 + (state.level - 1) * 18;
+      ghosts.push({
+        mesh: group,
+        chargeOrb,
+        hp: maxHp,
+        maxHp,
+        baseY,
+        bobPhase: Math.random() * Math.PI * 2,
+        speed: 2.3 + state.level * 0.28,
+        attackTimer: 1.4 + Math.random() * 1.8,
+        charging: false,
+        chargeTime: 0,
+        hitFlash: 0
+      });
+    }
+
+    /**
+     * 스테이지 보스 귀신 (원혼 대장군) 생성
+     */
+    function spawnBoss() {
+      state.bossActive = true;
+      sound.playBossWarning();
+      showBanner(`⚠️ WARNING! Lv.${state.level} 보스 출현!`, '원혼 대장군을 퇴치하고 레벨업하세요!', 'banner-boss');
+
+      const group = new THREE.Group();
+
+      const bossMat = new THREE.MeshStandardMaterial({
+        color: 0x1e1b4b,
+        emissive: 0x4c1d95,
+        emissiveIntensity: 0.9,
+        transparent: true,
+        opacity: 0.92,
+        roughness: 0.35
+      });
+
+      const armorMat = new THREE.MeshStandardMaterial({
+        color: 0x090d1a,
+        metalness: 0.6,
+        roughness: 0.4
+      });
+
+      // 거대한 원혼 몸체
+      const torso = new THREE.Mesh(new THREE.ConeGeometry(1.65, 3.8, 14), bossMat);
+      torso.rotation.x = Math.PI;
+      torso.position.y = 2.0;
+      group.add(torso);
+
+      const head = new THREE.Mesh(new THREE.SphereGeometry(1.15, 16, 16), bossMat);
+      head.position.y = 3.7;
+      group.add(head);
+
+      // 오니/사무라이 뿔 2개
+      const hornMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, emissive: 0x7f1d1d });
+      const hornL = new THREE.Mesh(new THREE.ConeGeometry(0.24, 1.25, 8), hornMat);
+      hornL.position.set(-0.75, 4.7, 0.1);
+      hornL.rotation.z = 0.45;
+      const hornR = hornL.clone();
+      hornR.position.x = 0.75;
+      hornR.rotation.z = -0.45;
+      group.add(hornL, hornR);
+
+      // 어깨 갑옷
+      const shoulderL = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.8, 1.1), armorMat);
+      shoulderL.position.set(-1.7, 3.1, 0);
+      shoulderL.rotation.z = 0.3;
+      const shoulderR = shoulderL.clone();
+      shoulderR.position.x = 1.7;
+      shoulderR.rotation.z = -0.3;
+      group.add(shoulderL, shoulderR);
+
+      // 번뜩이는 진홍빛 눈
+      const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff0033 });
+      const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.16, 0.15), eyeMat);
+      eyeL.position.set(-0.42, 3.8, 1.02);
+      eyeL.rotation.z = -0.2;
+      const eyeR = eyeL.clone();
+      eyeR.position.x = 0.42;
+      eyeR.rotation.z = 0.2;
+      group.add(eyeL, eyeR);
+
+      // 회전하는 암흑 오라 링
+      const auraRing = new THREE.Mesh(
+        new THREE.TorusGeometry(2.3, 0.1, 8, 28),
+        new THREE.MeshBasicMaterial({ color: 0xf43f5e, transparent: true, opacity: 0.75 })
+      );
+      auraRing.position.y = 2.6;
+      group.add(auraRing);
+
+      // 보스 전용 붉은 포인트 라이트
+      const bLight = new THREE.PointLight(0xef4444, 2.5, 16);
+      bLight.position.set(0, 3.2, 1.0);
+      group.add(bLight);
+
+      // 플레이어 반대편에서 위압적으로 등장
+      const spawnX = playerPos.x >= 0 ? Math.max(CONFIG.STAGE_MIN_X + 5, playerPos.x - 13) : Math.min(CONFIG.STAGE_MAX_X - 5, playerPos.x + 13);
+      group.position.set(spawnX, 1.2, 0);
+      scene.add(group);
+
+      const maxHp = 220 + (state.level - 1) * 140;
+      boss = {
+        mesh: group,
+        auraRing,
+        hp: maxHp,
+        maxHp,
+        baseY: 1.2,
+        bobPhase: 0,
+        speed: 2.8 + state.level * 0.22,
+        attackTimer: 1.6,
+        patternIndex: 0
+      };
+
+      // UI 갱신
+      dom.waveBox.style.display = 'none';
+      dom.bossHpContainer.style.display = 'block';
+      dom.bossName.textContent = `👹 원혼 대장군 (Lv.${state.level} BOSS)`;
+      updateBossHUD();
+    }
+
+    /**
+     * 보상 아이템 생성: 'chili' (고추 - 2배 스피드) 또는 'protein' (프로틴 - 2배 힘)
+     */
+    function spawnCollectible(x, y, z, forcedType = null) {
+      const type = forcedType || (Math.random() < 0.5 ? 'chili' : 'protein');
+      const group = new THREE.Group();
+
+      if (type === 'chili') {
+        // 3D 빨간 고추 모델
+        const chiliMat = new THREE.MeshStandardMaterial({
+          color: 0xff2222,
+          emissive: 0xaa1100,
+          emissiveIntensity: 0.7,
+          roughness: 0.3
+        });
+        const body = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.95, 10), chiliMat);
+        body.rotation.z = 2.55;
+        group.add(body);
+
+        const stem = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.05, 0.07, 0.28, 6),
+          new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x15803d })
+        );
+        stem.position.set(0.26, 0.36, 0);
+        stem.rotation.z = -0.5;
+        group.add(stem);
+
+        // 화염 오라 링
+        const ring = new THREE.Mesh(
+          new THREE.TorusGeometry(0.6, 0.04, 8, 20),
+          new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.8 })
+        );
+        group.add(ring);
+      } else {
+        // 3D 프로틴 통/쉐이커 모델
+        const tubMat = new THREE.MeshStandardMaterial({
+          color: 0x1e3a8a,
+          emissive: 0x1d4ed8,
+          emissiveIntensity: 0.5,
+          roughness: 0.35,
+          metalness: 0.4
+        });
+        const tub = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.3, 0.78, 14), tubMat);
+        group.add(tub);
+
+        const cap = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.36, 0.36, 0.16, 14),
+          new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xca8a04, emissiveIntensity: 0.6 })
+        );
+        cap.position.y = 0.44;
+        group.add(cap);
+
+        const stripe = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.35, 0.34, 0.24, 14),
+          new THREE.MeshBasicMaterial({ color: 0xfef08a })
+        );
+        group.add(stripe);
+
+        // 황금 파워 링
+        const ring = new THREE.Mesh(
+          new THREE.TorusGeometry(0.65, 0.04, 8, 20),
+          new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.85 })
+        );
+        group.add(ring);
+      }
+
+      group.position.set(
+        THREE.MathUtils.clamp(x, CONFIG.STAGE_MIN_X + 2, CONFIG.STAGE_MAX_X - 2),
+        Math.max(0.85, y),
+        THREE.MathUtils.clamp(z, CONFIG.STAGE_MIN_Z, CONFIG.STAGE_MAX_Z)
+      );
+      scene.add(group);
+
+      collectibles.push({
+        mesh: group,
+        type,
+        life: 14.0,
+        bobPhase: Math.random() * Math.PI * 2
+      });
+    }
+
+    // ============================================================================
+    // 6. 공격, 필살기(Q), 레이저 및 파티클 이펙트
+    // ============================================================================
+
+    /**
+     * 플레이어 기본 염력 공격 (염력으로 감싼 바위 & 에너지탄 발사)
+     */
+    function firePsychicAttack() {
+      if (state.shootCooldown > 0 || !state.running) return;
+
+      const isProtein = state.proteinTimer > 0;
+      const isChili = state.chiliTimer > 0;
+
+      // 프로틴 버프 시 공격력 2배 + 투사체 크기 확대
+      const damage = (CONFIG.BASE_DAMAGE + (state.level - 1) * 6) * (isProtein ? 2 : 1);
+      state.shootCooldown = isChili ? 0.16 : 0.24;
+
+      const group = new THREE.Group();
+
+      // 염력으로 띄워 던지는 암석 코어 (참고 이미지 1번 오마주)
+      const scale = isProtein ? 1.55 : 1.0;
+      const rock = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(0.28 * scale, 0),
+        new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.8 })
+      );
+      group.add(rock);
+
+      // 바위를 감싸는 보라-파랑 염력 오라
+      const auraColor = isProtein ? 0xfacc15 : 0xa855f7;
+      const aura = new THREE.Mesh(
+        new THREE.SphereGeometry(0.42 * scale, 10, 10),
+        new THREE.MeshBasicMaterial({ color: auraColor, transparent: true, opacity: 0.55 })
+      );
+      group.add(aura);
+
+      const coreRing = new THREE.Mesh(
+        new THREE.TorusGeometry(0.45 * scale, 0.04, 6, 16),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.9 })
+      );
+      group.add(coreRing);
+
+      group.position.set(
+        playerPos.x + playerFacing * 0.95,
+        playerPos.y + 1.65,
+        playerPos.z
+      );
+      scene.add(group);
+
+      // 가까운 적이 바라보는 방향에 있으면 살짝 유도(오토에임 보정)하여 타격감 극대화
+      const dir = new THREE.Vector3(playerFacing, 0, 0);
+      let nearestTarget = null;
+      let minDist = 18;
+
+      const candidates = boss ? [...ghosts, boss] : ghosts;
+      for (const enemy of candidates) {
+        const dx = enemy.mesh.position.x - group.position.x;
+        if (Math.sign(dx) === playerFacing) {
+          const d = enemy.mesh.position.distanceTo(group.position);
+          if (d < minDist) {
+            minDist = d;
+            nearestTarget = enemy;
+          }
+        }
+      }
+
+      if (nearestTarget) {
+        const targetPos = nearestTarget.mesh.position.clone();
+        targetPos.y += (nearestTarget === boss ? 2.4 : 1.3);
+        dir.copy(targetPos).sub(group.position).normalize();
+      }
+
+      playerProjectiles.push({
+        mesh: group,
+        vel: dir.multiplyScalar(22),
+        damage,
+        radius: 0.65 * scale,
+        life: 2.2
+      });
+
+      sound.playPsychicShot(isProtein);
+      // 팔을 앞으로 뻗는 반동 연출
+      if (playerParts.rightArm) playerParts.rightArm.rotation.x = -1.4;
+    }
+
+    /**
+     * 필살기 (Q): 거대 염력 폭풍 파동 — 주변 귀신 흡수/강타 + 모든 적 레이저 소멸
+     */
+    function triggerUltimate() {
+      if (!state.running || state.ultGauge < CONFIG.ULT_MAX) return;
+
+      state.ultGauge = 0;
+      sound.playUltimate();
+      triggerShake(0.55, 0.45);
+
+      // 화면 보라-파랑 플래시
+      dom.ultFlash.style.opacity = '1';
+      setTimeout(() => { dom.ultFlash.style.opacity = '0'; }, 280);
+
+      // 3D 확장형 염력 충격파 링 2개 생성
+      for (let i = 0; i < 2; i++) {
+        const wave = new THREE.Mesh(
+          new THREE.TorusGeometry(1.2, 0.22 - i * 0.06, 12, 36),
+          new THREE.MeshBasicMaterial({
+            color: i === 0 ? 0xa855f7 : 0x38bdf8,
+            transparent: true,
+            opacity: 0.95
+          })
+        );
+        wave.position.set(playerPos.x, playerPos.y + 1.5, playerPos.z);
+        wave.rotation.x = Math.PI / 2;
+        scene.add(wave);
+        ultWaves.push({ mesh: wave, age: 0, maxAge: 0.75, delay: i * 0.1 });
+      }
+
+      // 1) 화면 내 모든 귀신 레이저 즉시 소멸!
+      for (const laser of enemyLasers) {
+        spawnBurst(laser.mesh.position, 0x38bdf8, 6);
+        scene.remove(laser.mesh);
+      }
+      enemyLasers = [];
+
+      // 2) 주변 귀신들에게 막대한 염력 피해 및 끌어당김
+      const ultDamage = (95 + (state.level - 1) * 35) * (state.proteinTimer > 0 ? 2 : 1);
+      for (let i = ghosts.length - 1; i >= 0; i--) {
+        const g = ghosts[i];
+        const dist = g.mesh.position.distanceTo(playerPos);
+        if (dist < 18) {
+          g.hp -= ultDamage;
+          spawnBurst(g.mesh.position, 0xa855f7, 14);
+          if (g.hp <= 0) {
+            handleGhostDefeated(i);
+          }
+        }
+      }
+
+      // 3) 보스에게도 강력한 염력 피해
+      if (boss && boss.mesh.position.distanceTo(playerPos) < 20) {
+        boss.hp -= ultDamage * 1.15;
+        spawnBurst(boss.mesh.position.clone().add(new THREE.Vector3(0, 2.2, 0)), 0xa855f7, 24);
+        updateBossHUD();
+        if (boss.hp <= 0) {
+          handleBossDefeated();
+        }
+      }
+
+      updateHUD();
+    }
+
+    /**
+     * 귀신/보스의 네온 레드 레이저 발사
+     */
+    function spawnEnemyLaser(origin, targetDir, speed = 13.5, isBossLaser = false) {
+      const length = isBossLaser ? 2.6 : 1.7;
+      const radius = isBossLaser ? 0.14 : 0.09;
+
+      const geo = new THREE.CylinderGeometry(radius, radius, length, 8);
+      geo.rotateX(Math.PI / 2); // Z축 방향으로 눕힘
+
+      const mat = new THREE.MeshBasicMaterial({
+        color: isBossLaser ? 0xff0044 : 0xff2a6d
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+
+      // 레이저 외곽 글로우
+      const glowGeo = new THREE.CylinderGeometry(radius * 2.1, radius * 2.1, length * 1.05, 8);
+      glowGeo.rotateX(Math.PI / 2);
+      const glow = new THREE.Mesh(
+        glowGeo,
+        new THREE.MeshBasicMaterial({ color: 0xff0055, transparent: true, opacity: 0.35 })
+      );
+      mesh.add(glow);
+
+      mesh.position.copy(origin);
+      const dir = targetDir.clone().normalize();
+      mesh.lookAt(origin.clone().add(dir));
+      scene.add(mesh);
+
+      enemyLasers.push({
+        mesh,
+        vel: dir.multiplyScalar(speed),
+        damage: isBossLaser ? 16 + state.level * 2 : 10 + state.level,
+        radius: isBossLaser ? 0.55 : 0.42,
+        life: 3.5
+      });
+
+      sound.playLaser();
+    }
+
+    /**
+     * 3D 파티클 폭발 이펙트 생성
+     */
+    function spawnBurst(pos, colorHex, count = 12) {
+      const geo = new THREE.OctahedronGeometry(0.14, 0);
+      const mat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 1 });
+
+      for (let i = 0; i < count; i++) {
+        const p = new THREE.Mesh(geo, mat.clone());
+        p.position.copy(pos);
+        const vel = new THREE.Vector3(
+          (Math.random() - 0.5) * 9,
+          Math.random() * 7 + 1,
+          (Math.random() - 0.5) * 9
+        );
+        scene.add(p);
+        particles.push({ mesh: p, vel, life: 0.45 + Math.random() * 0.35, maxLife: 0.8 });
+      }
+    }
+
+    // ============================================================================
+    // 7. 적 처치, 레벨업, 플레이어 피격 처리
+    // ============================================================================
+
+    function handleGhostDefeated(index) {
+      const g = ghosts[index];
+      const pos = g.mesh.position.clone();
+      spawnBurst(pos.clone().add(new THREE.Vector3(0, 1.2, 0)), 0x38bdf8, 16);
+      scene.remove(g.mesh);
+      ghosts.splice(index, 1);
+
+      sound.playGhostDefeat();
+      state.ghostsCaught++;
+      state.score += 100 * state.level;
+      state.ultGauge = Math.min(CONFIG.ULT_MAX, state.ultGauge + 16);
+
+      // 38% 확률로 고추(2배 스피드) 또는 프로틴(2배 힘) 드롭!
+      if (Math.random() < 0.38) {
+        spawnCollectible(pos.x, 1.0, pos.z);
+      }
+
+      // 보스가 없을 때 웨이브 목표 달성 시 보스 소환
+      if (!state.bossActive) {
+        state.waveKills++;
+        if (state.waveKills >= state.waveTarget) {
+          spawnBoss();
+        }
+      }
+
+      updateHUD();
+    }
+
+    /**
+     * 보스 귀신 처치 -> 즉시 레벨업! (Lv.1 -> Lv.2 -> Lv.3 ...)
+     */
+    function handleBossDefeated() {
+      if (!boss) return;
+      const bPos = boss.mesh.position.clone().add(new THREE.Vector3(0, 2.5, 0));
+      spawnBurst(bPos, 0xfacc15, 36);
+      spawnBurst(bPos, 0xa855f7, 30);
+
+      // 보스 처치 시 고추와 프로틴을 둘 다 보상으로 드롭!
+      spawnCollectible(bPos.x - 1.2, 1.1, bPos.z, 'chili');
+      spawnCollectible(bPos.x + 1.2, 1.1, bPos.z, 'protein');
+
+      scene.remove(boss.mesh);
+      boss = null;
+      state.bossActive = false;
+
+      // 레벨업 & 능력치 상승 및 체력 회복
+      state.bossesDefeated++;
+      state.level++;
+      state.score += 1000 * (state.level - 1);
+      state.maxHp += 15;
+      state.hp = Math.min(state.maxHp, state.hp + 40);
+      state.ultGauge = CONFIG.ULT_MAX;
+
+      // 다음 스테이지 웨이브 설정
+      state.waveKills = 0;
+      state.waveTarget = 6 + (state.level - 1) * 2;
+
+      sound.playLevelUp();
+      triggerShake(0.6, 0.35);
+      showBanner(
+        `🎉 LEVEL UP! Lv.${state.level}`,
+        `보스 퇴치! 체력 회복 & 기본 염력 강화!`,
+        'banner-levelup'
+      );
+
+      dom.bossHpContainer.style.display = 'none';
+      dom.waveBox.style.display = 'block';
+      updateHUD();
+    }
+
+    function damagePlayer(amount) {
+      if (state.invincibleTimer > 0 || state.gameOver) return;
+
+      state.hp = Math.max(0, state.hp - amount);
+      state.invincibleTimer = 0.85;
+      sound.playPlayerHit();
+      triggerShake(0.3, 0.35);
+
+      dom.damageFlash.style.opacity = '1';
+      setTimeout(() => { dom.damageFlash.style.opacity = '0'; }, 160);
+
+      updateHUD();
+
+      if (state.hp <= 0) {
+        triggerGameOver();
+      }
+    }
+
+    function triggerGameOver() {
+      state.running = false;
+      state.gameOver = true;
+
+      dom.resLevel.textContent = `Lv. ${state.level}`;
+      dom.resScore.textContent = state.score.toLocaleString();
+      dom.resGhosts.textContent = `${state.ghostsCaught}마리`;
+      dom.resBosses.textContent = `${state.bossesDefeated}마리`;
+      dom.gameoverScreen.style.display = 'flex';
+    }
+
+    function triggerShake(duration, intensity) {
+      state.shakeTime = Math.max(state.shakeTime, duration);
+      state.shakeIntensity = Math.max(state.shakeIntensity, intensity);
+    }
+
+    let bannerTimeout = null;
+    function showBanner(title, sub, className) {
+      dom.bannerTitle.textContent = title;
+      dom.bannerSub.textContent = sub;
+      dom.centerBanner.className = `${className} show`;
+      if (bannerTimeout) clearTimeout(bannerTimeout);
+      bannerTimeout = setTimeout(() => {
+        dom.centerBanner.classList.remove('show');
+      }, 2400);
+    }
+
+    // ============================================================================
+    // 8. HUD UI 업데이트 함수
+    // ============================================================================
+    function updateHUD() {
+      dom.hudLevel.textContent = `Lv. ${state.level}`;
+      dom.hudScore.textContent = `${state.score.toLocaleString()} PTS`;
+      dom.hudHpText.textContent = `${Math.ceil(state.hp)} / ${state.maxHp}`;
+      const hpPct = (state.hp / state.maxHp) * 100;
+      dom.hudHpBar.style.width = `${hpPct}%`;
+
+      const ultPct = Math.floor((state.ultGauge / CONFIG.ULT_MAX) * 100);
+      dom.hudUltText.textContent = ultPct >= 100 ? (document.body.classList.contains('touch') ? 'READY!' : 'READY! [Q]') : `${ultPct}%`;
+      dom.hudUltBar.style.width = `${ultPct}%`;
+      dom.hudUltBar.classList.toggle('ult-ready', ultPct >= 100);
+
+      dom.hudGhosts.textContent = state.ghostsCaught;
+      dom.hudBosses.textContent = state.bossesDefeated;
+
+      if (!state.bossActive) {
+        const remain = Math.max(0, state.waveTarget - state.waveKills);
+        dom.waveBox.textContent = `Stage ${state.level} — 보스 출현까지 남은 귀신: ${remain}마리`;
+      }
+
+      // 고추 버프 표시
+      if (state.chiliTimer > 0) {
+        dom.buffChili.style.display = 'flex';
+        dom.timerChili.textContent = `${state.chiliTimer.toFixed(1)}s`;
+      } else {
+        dom.buffChili.style.display = 'none';
+      }
+
+      // 프로틴 버프 표시
+      if (state.proteinTimer > 0) {
+        dom.buffProtein.style.display = 'flex';
+        dom.timerProtein.textContent = `${state.proteinTimer.toFixed(1)}s`;
+      } else {
+        dom.buffProtein.style.display = 'none';
+      }
+    }
+
+    function updateBossHUD() {
+      if (!boss) return;
+      const pct = Math.max(0, (boss.hp / boss.maxHp) * 100);
+      dom.bossHpBar.style.width = `${pct}%`;
+      dom.bossHpText.textContent = `${Math.max(0, Math.ceil(boss.hp))} / ${boss.maxHp}`;
+    }
+
+    // ============================================================================
+    // 9. 게임 초기화 / 재시작 로직
+    // ============================================================================
+    function resetAndStartGame() {
+      sound.init();
+
+      // 기존 동적 오브젝트 정리
+      ghosts.forEach(g => scene.remove(g.mesh));
+      ghosts = [];
+      if (boss) { scene.remove(boss.mesh); boss = null; }
+      playerProjectiles.forEach(p => scene.remove(p.mesh));
+      playerProjectiles = [];
+      enemyLasers.forEach(l => scene.remove(l.mesh));
+      enemyLasers = [];
+      collectibles.forEach(c => scene.remove(c.mesh));
+      collectibles = [];
+      particles.forEach(p => scene.remove(p.mesh));
+      particles = [];
+      ultWaves.forEach(w => scene.remove(w.mesh));
+      ultWaves = [];
+
+      // 상태 초기화
+      state.running = true;
+      state.gameOver = false;
+      state.level = 1;
+      state.score = 0;
+      state.ghostsCaught = 0;
+      state.bossesDefeated = 0;
+      state.waveKills = 0;
+      state.waveTarget = 6;
+      state.bossActive = false;
+
+      state.hp = 100;
+      state.maxHp = 100;
+      state.ultGauge = 100;
+      state.invincibleTimer = 0;
+      state.shootCooldown = 0;
+      state.chiliTimer = 0;
+      state.proteinTimer = 0;
+      state.ghostSpawnTimer = 0.8;
+      state.itemSpawnTimer = 6.5;
+
+      playerPos.set(0, 0, 0);
+      playerVel.set(0, 0, 0);
+      playerFacing = 1;
+      jumpsRemaining = 2;
+
+      dom.startScreen.style.display = 'none';
+      dom.gameoverScreen.style.display = 'none';
+      dom.hud.style.display = 'block';
+      dom.bossHpContainer.style.display = 'none';
+      dom.waveBox.style.display = 'block';
+
+      updateHUD();
+      showBanner('👻 폐가 탐험 시작!', document.body.classList.contains('touch') ? '조이스틱으로 이동하고 공격 버튼으로 귀신을 잡으세요!' : 'WASD로 이동하고 클릭/F로 귀신을 잡으세요!', 'banner-levelup');
+    }
+
+    // ============================================================================
+    // 10. 메인 게임 업데이트 루프 (60fps Delta Time 기반)
+    // ============================================================================
+    function updateGame(dt, elapsed) {
+      // 배경 등불 흔들림 & 영혼 안개 상승 애니메이션 (항상 동작)
+      for (const l of lanterns) {
+        l.rotation.z = Math.sin(elapsed * 1.4 + l.userData.phase) * 0.08;
+      }
+      if (bgMistParticles) {
+        const posArr = bgMistParticles.geometry.attributes.position.array;
+        for (let i = 1; i < posArr.length; i += 3) {
+          posArr[i] += dt * 0.38;
+          if (posArr[i] > 11.5) posArr[i] = 0.3;
+        }
+        bgMistParticles.geometry.attributes.position.needsUpdate = true;
+      }
+
+      if (!state.running) {
+        // 시작 화면에서는 카메라가 폐가를 천천히 둘러보며 분위기 연출
+        camera.position.x = Math.sin(elapsed * 0.25) * 4;
+        camera.position.y = 4.6 + Math.sin(elapsed * 0.4) * 0.4;
+        camera.position.z = 12.5;
+        camera.lookAt(0, 2.2, -1);
+        return;
+      }
+
+      // 타이머 갱신
+      if (state.invincibleTimer > 0) state.invincibleTimer -= dt;
+      if (state.shootCooldown > 0) state.shootCooldown -= dt;
+      if (state.chiliTimer > 0) state.chiliTimer = Math.max(0, state.chiliTimer - dt);
+      if (state.proteinTimer > 0) state.proteinTimer = Math.max(0, state.proteinTimer - dt);
+
+      // 필살기 게이지 자연 충전
+      state.ultGauge = Math.min(CONFIG.ULT_MAX, state.ultGauge + dt * 3.8);
+
+      // 1) 플레이어 이동 (WASD) & 점프 물리
+      const speedMult = state.chiliTimer > 0 ? 2.0 : 1.0;
+      const moveSpeed = CONFIG.BASE_SPEED * speedMult;
+
+      let moveX = 0;
+      let moveZ = 0;
+      if (keys.a) moveX -= 1;
+      if (keys.d) moveX += 1;
+      if (keys.w) moveZ -= 1;
+      if (keys.s) moveZ += 1;
+
+      if (moveX !== 0 || moveZ !== 0) {
+        const len = Math.hypot(moveX, moveZ);
+        moveX /= len;
+        moveZ /= len;
+        playerPos.x += moveX * moveSpeed * dt;
+        playerPos.z += moveZ * moveSpeed * 0.72 * dt;
+        if (moveX !== 0) playerFacing = moveX > 0 ? 1 : -1;
+      }
+
+      // 스테이지 경계 제한
+      playerPos.x = THREE.MathUtils.clamp(playerPos.x, CONFIG.STAGE_MIN_X, CONFIG.STAGE_MAX_X);
+      playerPos.z = THREE.MathUtils.clamp(playerPos.z, CONFIG.STAGE_MIN_Z, CONFIG.STAGE_MAX_Z);
+
+      // 중력 및 착지 처리
+      playerVel.y += CONFIG.GRAVITY * dt;
+      playerPos.y += playerVel.y * dt;
+      if (playerPos.y <= 0) {
+        playerPos.y = 0;
+        playerVel.y = 0;
+        jumpsRemaining = 2;
+      }
+
+      // 연속 공격 입력 처리 (좌클릭 또는 F / J)
+      if (mouseDownLeft || keys.f || keys.j) {
+        firePsychicAttack();
+      }
+
+      // 플레이어 3D 메쉬 위치 & 애니메이션 갱신
+      playerGroup.position.copy(playerPos);
+      // 부드러운 좌우 방향 전환
+      const targetRotY = playerFacing === 1 ? Math.PI * 0.42 : -Math.PI * 0.42;
+      playerGroup.rotation.y += (targetRotY - playerGroup.rotation.y) * Math.min(1, dt * 14);
+
+      const isMoving = (moveX !== 0 || moveZ !== 0);
+      const runFreq = state.chiliTimer > 0 ? 18 : 11;
+      if (playerPos.y > 0.1) {
+        // 점프 포즈
+        playerParts.leftLeg.rotation.x = 0.45;
+        playerParts.rightLeg.rotation.x = -0.35;
+      } else if (isMoving) {
+        // 달리기 포즈
+        playerParts.leftLeg.rotation.x = Math.sin(elapsed * runFreq) * 0.75;
+        playerParts.rightLeg.rotation.x = -Math.sin(elapsed * runFreq) * 0.75;
+        playerParts.leftArm.rotation.x = -Math.sin(elapsed * runFreq) * 0.55;
+      } else {
+        // 대기 숨쉬기 포즈
+        playerParts.leftLeg.rotation.x *= 0.85;
+        playerParts.rightLeg.rotation.x *= 0.85;
+        playerParts.leftArm.rotation.x *= 0.85;
+      }
+      // 오른팔 공격 반동 복구
+      playerParts.rightArm.rotation.x += (0 - playerParts.rightArm.rotation.x) * Math.min(1, dt * 10);
+
+      // 양손 염력 구체 회전 애니메이션
+      [playerParts.leftArm, playerParts.rightArm].forEach((arm, idx) => {
+        const s = 1 + Math.sin(elapsed * 8 + idx) * 0.15;
+        arm.userData.orbOuter.scale.setScalar(s);
+        arm.userData.orbInner.rotation.y += dt * 5;
+        arm.userData.orbInner.rotation.x += dt * 4;
+      });
+
+      // 버프 오라 시각화 (고추 2배 스피드 / 프로틴 2배 힘)
+      playerParts.chiliAura.visible = state.chiliTimer > 0;
+      if (state.chiliTimer > 0) {
+        playerParts.chiliAura.rotation.z += dt * 6;
+        if (isMoving && Math.random() < 0.35) {
+          spawnBurst(playerPos.clone().add(new THREE.Vector3(0, 0.4, 0)), 0xf97316, 1);
+        }
+      }
+
+      playerParts.proteinAura.visible = state.proteinTimer > 0;
+      if (state.proteinTimer > 0) {
+        playerParts.proteinAura.rotation.y += dt * 4;
+        const pScale = 1 + Math.sin(elapsed * 10) * 0.08;
+        playerParts.proteinAura.scale.set(pScale, 1, pScale);
+      }
+
+      // 피격 무적 시간 동안 캐릭터 깜빡임
+      playerGroup.visible = state.invincibleTimer <= 0 || Math.floor(elapsed * 22) % 2 === 0;
+
+      // 2) 귀신 스폰 & 주기적 보상 아이템 스폰
+      state.ghostSpawnTimer -= dt;
+      const maxGhosts = state.bossActive ? 2 : Math.min(7, 3 + state.level);
+      if (state.ghostSpawnTimer <= 0 && ghosts.length < maxGhosts) {
+        spawnGhost();
+        state.ghostSpawnTimer = Math.max(0.9, 2.4 - state.level * 0.16);
+      }
+
+      state.itemSpawnTimer -= dt;
+      if (state.itemSpawnTimer <= 0 && collectibles.length < 3) {
+        const dropX = playerPos.x + (Math.random() - 0.5) * 14;
+        spawnCollectible(dropX, 1.0, (Math.random() - 0.5) * 3.5);
+        state.itemSpawnTimer = 9.0;
+      }
+
+      // 3) 일반 귀신 AI & 레이저 발사 업데이트
+      for (let i = ghosts.length - 1; i >= 0; i--) {
+        const g = ghosts[i];
+        g.bobPhase += dt * 3.2;
+        g.mesh.position.y = g.baseY + Math.sin(g.bobPhase) * 0.35;
+
+        // 플레이어 쪽으로 적정 거리(6~9m) 유지하며 접근
+        const toPlayer = new THREE.Vector3().subVectors(playerPos, g.mesh.position);
+        const horizDist = Math.hypot(toPlayer.x, toPlayer.z);
+        if (horizDist > 6.5) {
+          g.mesh.position.x += (toPlayer.x / horizDist) * g.speed * dt;
+          g.mesh.position.z += (toPlayer.z / horizDist) * g.speed * 0.65 * dt;
+        }
+        g.mesh.lookAt(playerPos.x, g.mesh.position.y, playerPos.z);
+
+        // 레이저 공격 텔레그래프 -> 발사
+        g.attackTimer -= dt;
+        if (g.attackTimer <= 0 && !g.charging) {
+          g.charging = true;
+          g.chargeTime = 0.55;
+        }
+
+        if (g.charging) {
+          g.chargeTime -= dt;
+          g.chargeOrb.material.opacity = 0.85;
+          const sc = 1 + Math.sin(elapsed * 30) * 0.35;
+          g.chargeOrb.scale.setScalar(sc);
+
+          if (g.chargeTime <= 0) {
+            g.charging = false;
+            g.chargeOrb.material.opacity = 0;
+            g.attackTimer = Math.max(1.5, 3.1 - state.level * 0.15) + Math.random();
+
+            const origin = g.mesh.position.clone().add(new THREE.Vector3(0, 1.4, 0));
+            const aimTarget = playerPos.clone().add(new THREE.Vector3(0, 1.2, 0));
+            spawnEnemyLaser(origin, aimTarget.sub(origin), 12.5 + state.level * 0.7, false);
+          }
+        }
+
+        // 플레이어와 직접 몸통 충돌 시 데미지
+        if (g.mesh.position.distanceTo(playerPos.clone().add(new THREE.Vector3(0, 1, 0))) < 1.35) {
+          damagePlayer(12);
+        }
+      }
+
+      // 4) 보스 귀신 AI & 다중 레이저 패턴 업데이트
+      if (boss) {
+        boss.bobPhase += dt * 2.2;
+        boss.mesh.position.y = boss.baseY + Math.sin(boss.bobPhase) * 0.45;
+        boss.auraRing.rotation.z += dt * 2.5;
+        boss.auraRing.rotation.x = Math.sin(elapsed * 2) * 0.5;
+
+        const toP = new THREE.Vector3().subVectors(playerPos, boss.mesh.position);
+        const hDist = Math.hypot(toP.x, toP.z);
+        if (hDist > 7.5) {
+          boss.mesh.position.x += (toP.x / hDist) * boss.speed * dt;
+          boss.mesh.position.z += (toP.z / hDist) * boss.speed * 0.55 * dt;
+        }
+        boss.mesh.lookAt(playerPos.x, boss.mesh.position.y, playerPos.z);
+
+        boss.attackTimer -= dt;
+        if (boss.attackTimer <= 0) {
+          const origin = boss.mesh.position.clone().add(new THREE.Vector3(0, 2.6, 0));
+          const baseDir = playerPos.clone().add(new THREE.Vector3(0, 1.2, 0)).sub(origin).normalize();
+
+          if (boss.patternIndex % 2 === 0) {
+            // 패턴 1: 3방향 부채꼴 보스 레이저
+            [-0.22, 0, 0.22].forEach(angle => {
+              const d = baseDir.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), angle);
+              spawnEnemyLaser(origin, d, 14 + state.level * 0.8, true);
+            });
+          } else {
+            // 패턴 2: 상/하 점프 회피 유도 레이저 2연발
+            spawnEnemyLaser(origin.clone().setY(1.1), new THREE.Vector3(Math.sign(toP.x) || 1, 0, 0), 15.5, true);
+            spawnEnemyLaser(origin.clone().setY(2.7), baseDir, 14.5, true);
+          }
+
+          boss.patternIndex++;
+          boss.attackTimer = Math.max(1.2, 2.3 - state.level * 0.12);
+        }
+
+        if (boss.mesh.position.distanceTo(playerPos.clone().add(new THREE.Vector3(0, 1.2, 0))) < 2.2) {
+          damagePlayer(18);
+        }
+      }
+
+      // 5) 플레이어 염력 투사체 이동 및 충돌 판정
+      for (let i = playerProjectiles.length - 1; i >= 0; i--) {
+        const p = playerProjectiles[i];
+        p.life -= dt;
+        p.mesh.position.addScaledVector(p.vel, dt);
+        p.mesh.rotation.x += dt * 9;
+        p.mesh.rotation.y += dt * 7;
+
+        let hit = false;
+
+        // 일반 귀신 충돌 검사
+        for (let j = ghosts.length - 1; j >= 0; j--) {
+          const gCenter = ghosts[j].mesh.position.clone().add(new THREE.Vector3(0, 1.3, 0));
+          if (p.mesh.position.distanceTo(gCenter) < p.radius + 0.85) {
+            ghosts[j].hp -= p.damage;
+            spawnBurst(p.mesh.position, 0xa855f7, 7);
+            sound.playGhostHit();
+            if (ghosts[j].hp <= 0) {
+              handleGhostDefeated(j);
+            }
+            hit = true;
+            break;
+          }
+        }
+
+        // 보스 충돌 검사
+        if (!hit && boss) {
+          const bCenter = boss.mesh.position.clone().add(new THREE.Vector3(0, 2.5, 0));
+          if (p.mesh.position.distanceTo(bCenter) < p.radius + 1.85) {
+            boss.hp -= p.damage;
+            spawnBurst(p.mesh.position, 0xf43f5e, 9);
+            sound.playGhostHit();
+            updateBossHUD();
+            if (boss.hp <= 0) {
+              handleBossDefeated();
+            }
+            hit = true;
+          }
+        }
+
+        if (hit || p.life <= 0) {
+          scene.remove(p.mesh);
+          playerProjectiles.splice(i, 1);
+        }
+      }
+
+      // 6) 적 레이저 이동 및 플레이어 피격 검사
+      const playerCenter = playerPos.clone().add(new THREE.Vector3(0, 1.35, 0));
+      for (let i = enemyLasers.length - 1; i >= 0; i--) {
+        const l = enemyLasers[i];
+        l.life -= dt;
+        l.mesh.position.addScaledVector(l.vel, dt);
+
+        if (l.mesh.position.distanceTo(playerCenter) < l.radius + 0.65) {
+          damagePlayer(l.damage);
+          spawnBurst(l.mesh.position, 0xff2a6d, 8);
+          scene.remove(l.mesh);
+          enemyLasers.splice(i, 1);
+          continue;
+        }
+
+        if (l.life <= 0) {
+          scene.remove(l.mesh);
+          enemyLasers.splice(i, 1);
+        }
+      }
+
+      // 7) 보상 아이템(고추 & 프로틴) 회전 및 획득 판정
+      for (let i = collectibles.length - 1; i >= 0; i--) {
+        const c = collectibles[i];
+        c.life -= dt;
+        c.bobPhase += dt * 3.5;
+        c.mesh.rotation.y += dt * 2.6;
+        c.mesh.position.y = 0.95 + Math.sin(c.bobPhase) * 0.22;
+
+        if (c.mesh.position.distanceTo(playerCenter) < 1.55) {
+          sound.playItemPickup();
+          if (c.type === 'chili') {
+            state.chiliTimer = CONFIG.BUFF_DURATION;
+            spawnBurst(c.mesh.position, 0xf97316, 16);
+          } else {
+            state.proteinTimer = CONFIG.BUFF_DURATION;
+            spawnBurst(c.mesh.position, 0xfacc15, 16);
+          }
+          state.score += 150;
+          scene.remove(c.mesh);
+          collectibles.splice(i, 1);
+          updateHUD();
+          continue;
+        }
+
+        if (c.life <= 0) {
+          scene.remove(c.mesh);
+          collectibles.splice(i, 1);
+        }
+      }
+
+      // 8) 필살기 충격파 & 파티클 업데이트
+      for (let i = ultWaves.length - 1; i >= 0; i--) {
+        const w = ultWaves[i];
+        w.age += dt;
+        if (w.age > w.delay) {
+          const t = (w.age - w.delay) / w.maxAge;
+          const sc = 1 + t * 14;
+          w.mesh.scale.setScalar(sc);
+          w.mesh.material.opacity = Math.max(0, 1 - t);
+        }
+        if (w.age >= w.maxAge + w.delay) {
+          scene.remove(w.mesh);
+          ultWaves.splice(i, 1);
+        }
+      }
+
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.life -= dt;
+        p.vel.y -= 14 * dt;
+        p.mesh.position.addScaledVector(p.vel, dt);
+        p.mesh.rotation.x += dt * 6;
+        p.mesh.material.opacity = Math.max(0, p.life / p.maxLife);
+        if (p.life <= 0) {
+          scene.remove(p.mesh);
+          particles.splice(i, 1);
+        }
+      }
+
+      // 9) 3D 횡스크롤 추적 카메라 + 화면 흔들림 + 마우스 미세 시점 회전
+      let shakeX = 0, shakeY = 0;
+      if (state.shakeTime > 0) {
+        state.shakeTime -= dt;
+        shakeX = (Math.random() - 0.5) * state.shakeIntensity;
+        shakeY = (Math.random() - 0.5) * state.shakeIntensity;
+      }
+
+      const desiredCamX = THREE.MathUtils.clamp(playerPos.x + state.camYawOffset * 4, CONFIG.STAGE_MIN_X + 6, CONFIG.STAGE_MAX_X - 6);
+      const desiredCamY = 5.0 + playerPos.y * 0.25 + state.camPitchOffset * 2;
+      camera.position.x += (desiredCamX - camera.position.x) * Math.min(1, dt * 6) + shakeX;
+      camera.position.y += (desiredCamY - camera.position.y) * Math.min(1, dt * 6) + shakeY;
+      camera.position.z = 13.2;
+      camera.lookAt(playerPos.x * 0.92, 2.0 + playerPos.y * 0.2, 0);
+
+      updateHUD();
+    }
+
+    /**
+     * 메인 애니메이션 루프
+     */
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const elapsed = clock.elapsedTime;
+      updateGame(dt, elapsed);
+      renderer.render(scene, camera);
+    }
+
+    // ============================================================================
+    // 11. 키보드 / 마우스 이벤트 바인딩
+    // ============================================================================
+    function setupControls() {
+      window.addEventListener('keydown', (e) => {
+        const code = e.code;
+        if (code === 'KeyW') keys.w = true;
+        if (code === 'KeyA') keys.a = true;
+        if (code === 'KeyS') keys.s = true;
+        if (code === 'KeyD') keys.d = true;
+        if (code === 'KeyF') keys.f = true;
+        if (code === 'KeyJ') keys.j = true;
+
+        // 스페이스바: 점프 (2단 점프 지원)
+        if (code === 'Space') {
+          e.preventDefault();
+          if (state.running && jumpsRemaining > 0) {
+            playerVel.y = CONFIG.JUMP_VELOCITY;
+            jumpsRemaining--;
+            sound.playJump();
+            spawnBurst(playerPos.clone().add(new THREE.Vector3(0, 0.2, 0)), 0x38bdf8, 6);
+          }
+        }
+
+        // Q 키: 염력 필살기 발동
+        if (code === 'KeyQ') {
+          triggerUltimate();
+        }
+      });
+
+      window.addEventListener('keyup', (e) => {
+        const code = e.code;
+        if (code === 'KeyW') keys.w = false;
+        if (code === 'KeyA') keys.a = false;
+        if (code === 'KeyS') keys.s = false;
+        if (code === 'KeyD') keys.d = false;
+        if (code === 'KeyF') keys.f = false;
+        if (code === 'KeyJ') keys.j = false;
+      });
+
+      // 마우스 좌클릭: 염력 공격 / 우클릭 드래그: 3D 카메라 시점 미세 조절
+      window.addEventListener('mousedown', (e) => {
+        if (e.target.closest('button')) return;
+        if (e.button === 0 && state.running) {
+          mouseDownLeft = true;
+          firePsychicAttack();
+        } else if (e.button === 2) {
+          state.isDraggingCam = true;
+          state.lastMouseX = e.clientX;
+          state.lastMouseY = e.clientY;
+        }
+      });
+
+      window.addEventListener('mouseup', (e) => {
+        if (e.button === 0) mouseDownLeft = false;
+        if (e.button === 2) state.isDraggingCam = false;
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        if (state.isDraggingCam) {
+          const dx = (e.clientX - state.lastMouseX) * 0.005;
+          const dy = (e.clientY - state.lastMouseY) * 0.005;
+          state.camYawOffset = THREE.MathUtils.clamp(state.camYawOffset + dx, -1.2, 1.2);
+          state.camPitchOffset = THREE.MathUtils.clamp(state.camPitchOffset + dy, -0.6, 1.0);
+          state.lastMouseX = e.clientX;
+          state.lastMouseY = e.clientY;
+        }
+      });
+
+      window.addEventListener('contextmenu', (e) => e.preventDefault());
+
+      // 반응형 창 크기 조절 대응
+      window.addEventListener('resize', () => {
+        if (!camera || !renderer) return;
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      // UI 버튼 이벤트
+      dom.btnStart.addEventListener('click', resetAndStartGame);
+      dom.btnRestart.addEventListener('click', resetAndStartGame);
+      dom.btnMute.addEventListener('click', () => {
+        sound.init();
+        const muted = sound.toggleMute();
+        dom.btnMute.textContent = muted ? '🔇 효과음 OFF' : '🔊 효과음 ON';
+      });
+    }
+
+    // 페이지 로드 완료 시 3D 씬 초기화 및 게임 루프 시작
+    window.onload = function () {
+      initThree();
+      setupControls();
+      animate();
+    };
+  </script>
+  <script>
+    // ============================================================================
+    // 12. 터치 조작 (가상 조이스틱 / 버튼 / 시점 드래그). 키보드 이벤트를 합성해 기존 입력 코드를 그대로 사용한다.
+    // ============================================================================
+    (function setupTouchControls() {
+      const body = document.body;
+      const coarse = window.matchMedia('(pointer: coarse)');
+      const enableTouch = () => body.classList.add('touch');
+      if (coarse.matches) enableTouch();
+      window.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') enableTouch(); }, true);
+      window.addEventListener('touchstart', enableTouch, { passive: true, once: true });
+
+      // 첫 터치에서 오디오 잠금 해제 (iOS Safari 등)
+      const unlockAudio = () => { try { sound.init(); } catch (e) { /* 무시 */ } };
+      window.addEventListener('touchend', unlockAudio, { passive: true });
+
+      const heldCodes = new Set();
+      function pressKey(code, down) {
+        if (down === heldCodes.has(code)) return;
+        if (down) heldCodes.add(code); else heldCodes.delete(code);
+        window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code, bubbles: true, cancelable: true }));
+      }
+      function releaseAll() {
+        [...heldCodes].forEach((c) => pressKey(c, false));
+      }
+
+      // 가상 조이스틱 (왼쪽 영역, 터치한 위치가 중심)
+      const moveZone = document.getElementById('t-move-zone');
+      const stickBase = document.getElementById('t-stick-base');
+      const stickKnob = document.getElementById('t-stick-knob');
+      const STICK_RADIUS = 60;
+      const DEAD = 0.3;
+      let stickId = null, originX = 0, originY = 0;
+      const defaultBase = { left: stickBase.style.left, bottom: stickBase.style.bottom };
+
+      function updateStick(e) {
+        let dx = e.clientX - originX, dy = e.clientY - originY;
+        const len = Math.hypot(dx, dy);
+        if (len > STICK_RADIUS) { dx = dx / len * STICK_RADIUS; dy = dy / len * STICK_RADIUS; }
+        stickKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+        const nx = dx / STICK_RADIUS, ny = dy / STICK_RADIUS;
+        pressKey('KeyA', nx < -DEAD);
+        pressKey('KeyD', nx > DEAD);
+        pressKey('KeyW', ny < -DEAD);
+        pressKey('KeyS', ny > DEAD);
+      }
+      function endStick() {
+        stickId = null;
+        stickKnob.style.transform = '';
+        stickBase.style.left = defaultBase.left;
+        stickBase.style.bottom = defaultBase.bottom;
+        stickBase.style.top = '';
+        ['KeyA', 'KeyD', 'KeyW', 'KeyS'].forEach((c) => pressKey(c, false));
+      }
+      moveZone.addEventListener('pointerdown', (e) => {
+        if (stickId !== null) return;
+        e.preventDefault();
+        stickId = e.pointerId;
+        moveZone.setPointerCapture(e.pointerId);
+        originX = e.clientX; originY = e.clientY;
+        stickBase.style.left = (originX - 60) + 'px';
+        stickBase.style.top = (originY - 60) + 'px';
+        stickBase.style.bottom = 'auto';
+        updateStick(e);
+      });
+      moveZone.addEventListener('pointermove', (e) => { if (e.pointerId === stickId) { e.preventDefault(); updateStick(e); } });
+      ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((t) =>
+        moveZone.addEventListener(t, (e) => { if (e.pointerId === stickId) endStick(); }));
+
+      // 시점 회전 (오른쪽 빈 영역 드래그, 마우스 우클릭 드래그와 같은 계산)
+      const lookZone = document.getElementById('t-look-zone');
+      let lookId = null, lastX = 0, lastY = 0;
+      lookZone.addEventListener('pointerdown', (e) => {
+        if (lookId !== null) return;
+        e.preventDefault();
+        lookId = e.pointerId;
+        lookZone.setPointerCapture(e.pointerId);
+        lastX = e.clientX; lastY = e.clientY;
+      });
+      lookZone.addEventListener('pointermove', (e) => {
+        if (e.pointerId !== lookId) return;
+        e.preventDefault();
+        state.camYawOffset = THREE.MathUtils.clamp(state.camYawOffset + (e.clientX - lastX) * 0.005, -1.2, 1.2);
+        state.camPitchOffset = THREE.MathUtils.clamp(state.camPitchOffset + (e.clientY - lastY) * 0.005, -0.6, 1.0);
+        lastX = e.clientX; lastY = e.clientY;
+      });
+      ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((t) =>
+        lookZone.addEventListener(t, (e) => { if (e.pointerId === lookId) lookId = null; }));
+
+      // 동작 버튼 (점프 / 공격 / 필살기)
+      document.querySelectorAll('.t-btn').forEach((btn) => {
+        const code = btn.dataset.key;
+        let id = null;
+        const release = (e) => {
+          if (e.pointerId !== id) return;
+          id = null;
+          btn.classList.remove('pressed');
+          pressKey(code, false);
+        };
+        btn.addEventListener('pointerdown', (e) => {
+          if (id !== null) return;
+          e.preventDefault();
+          id = e.pointerId;
+          btn.setPointerCapture(e.pointerId);
+          btn.classList.add('pressed');
+          pressKey(code, true);
+        });
+        ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((t) => btn.addEventListener(t, release));
+      });
+
+      // 게임 진행 중일 때만 터치 UI 표시. 화면이 바뀌면 눌린 키를 모두 해제한다.
+      let wasPlaying = false;
+      setInterval(() => {
+        const playing = state.running;
+        body.classList.toggle('playing', playing);
+        if (wasPlaying && !playing) { endStick(); releaseAll(); lookId = null; }
+        wasPlaying = playing;
+      }, 100);
+
+      // 세로 화면 동안에는 게임을 멈추고 눌린 입력을 해제한다.
+      const portrait = window.matchMedia('(orientation: portrait)');
+      const runGameStep = updateGame;
+      updateGame = function (dt, elapsed) {
+        if (body.classList.contains('touch') && portrait.matches) return;
+        runGameStep(dt, elapsed);
+      };
+      portrait.addEventListener('change', () => { if (portrait.matches) { endStick(); releaseAll(); } });
+
+      window.addEventListener('contextmenu', (e) => e.preventDefault());
+      document.addEventListener('gesturestart', (e) => e.preventDefault());
+    })();
+  </script>
+</body>
+</html>

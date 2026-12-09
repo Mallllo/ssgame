@@ -1,0 +1,3621 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <link rel="icon" href="data:," />
+  <title>김정민의 바다 탈출 - 1인칭 SVG 3D 에디션</title>
+  <!-- Tailwind CSS CDN (세련된 유리질 HUD 레이아웃용) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Three.js r128 CDN (1인칭 3D 바다 및 공간 렌더링 엔진) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- 한국어 가독성과 아케이드 감성을 살리는 웹 폰트 -->
+  <link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;600;700;900&display=swap" rel="stylesheet" />
+
+  <style>
+    /* ==================== 전역 스타일 및 기본 설정 ==================== */
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* ==================== 모바일 터치 조작 (터치 기기에서만 body.touch) ==================== */
+    html, body { overscroll-behavior: none; touch-action: none; }
+    .touch-only { display: none; }
+    body.touch .touch-only { display: block; }
+    body.touch span.touch-only { display: inline; }
+    body.touch .grid.touch-only { display: grid; }
+    body.touch .kb-only { display: none !important; }
+
+    #touch-ui { display: none; }
+    body.touch.t-playing #touch-ui { display: block; }
+
+    #t-joy-zone {
+      position: fixed; z-index: 25; touch-action: none;
+      left: 0; bottom: 0; width: 42%; height: 62%;
+    }
+    #t-joy-base {
+      position: absolute; width: 124px; height: 124px; border-radius: 50%;
+      border: 2px solid rgba(186, 230, 253, 0.55);
+      background: rgba(8, 22, 48, 0.42);
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+    }
+    #t-joy-knob {
+      position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; border-radius: 50%;
+      margin: -28px 0 0 -28px;
+      background: rgba(125, 211, 252, 0.7); border: 2px solid #e0f2fe;
+    }
+
+    #t-btns {
+      position: fixed; z-index: 26;
+      right: calc(12px + env(safe-area-inset-right)); bottom: calc(76px + env(safe-area-inset-bottom));
+      display: grid; grid-template-columns: repeat(3, 60px); grid-auto-rows: 60px; gap: 8px;
+      pointer-events: none;
+    }
+    .t-btn {
+      pointer-events: auto; touch-action: none;
+      border-radius: 50%; border: 2px solid rgba(186, 230, 253, 0.8);
+      background: linear-gradient(145deg, rgba(14, 90, 150, 0.82), rgba(37, 40, 130, 0.82));
+      color: #fff; font-family: 'Jua', 'Noto Sans KR', sans-serif; font-size: 15px; line-height: 1.05;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      box-shadow: 0 4px 12px rgba(2, 6, 20, 0.6);
+    }
+    .t-btn small { font-size: 10px; opacity: 0.8; font-family: 'Noto Sans KR', sans-serif; }
+    .t-btn.pressed { filter: brightness(1.5); transform: scale(0.93); }
+    #t-jump { grid-column: 3; grid-row: 1 / span 2; width: 100%; height: 100%; align-self: end; font-size: 20px; background: linear-gradient(145deg, rgba(180, 100, 10, 0.88), rgba(150, 40, 20, 0.88)); }
+
+    /* 하단 HUD는 터치 모드에서 가운데 아래로 옮겨 버튼 영역을 비운다 (표시 정보는 그대로) */
+    body.touch #bottom-hud {
+      right: auto; left: 50%; transform: translateX(-50%) scale(0.72); transform-origin: bottom center;
+      bottom: calc(4px + env(safe-area-inset-bottom)); flex-direction: row; align-items: flex-end;
+    }
+    body.touch #bottom-hud > div { pointer-events: none; }
+    body.touch #bottom-hud, body.touch #bottom-hud * { white-space: nowrap; }
+    body.touch #bottom-hud #slot-name-0, body.touch #bottom-hud #slot-name-1, body.touch #bottom-hud #slot-name-2 { white-space: normal; }
+    body.touch #hud { padding-left: calc(8px + env(safe-area-inset-left)); padding-right: calc(8px + env(safe-area-inset-right)); padding-top: calc(6px + env(safe-area-inset-top)); }
+    body.touch #game-container { height: 100dvh; }
+
+    #rotate-hint {
+      display: none; position: fixed; inset: 0; z-index: 1000; background: #030916; color: #e6f4ff;
+      align-items: center; justify-content: center; text-align: center; font-size: 22px;
+      font-family: 'Jua', 'Noto Sans KR', sans-serif; padding: 24px; line-height: 1.5;
+    }
+    @media (orientation: portrait) { body.touch #rotate-hint { display: flex; } }
+
+    body.touch #start-screen, body.touch #end-screen { overflow-y: auto; touch-action: pan-y; align-items: flex-start; }
+    body.touch #start-screen > div, body.touch #end-screen > div { margin: auto; }
+    @media (max-height: 500px) { body.touch #start-screen > div { zoom: 0.68; } body.touch #end-screen > div { zoom: 0.8; } }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #030916;
+      font-family: 'Noto Sans KR', sans-serif;
+      color: #e6f4ff;
+    }
+
+    .font-title {
+      font-family: 'Jua', 'Noto Sans KR', sans-serif;
+    }
+
+    /* 3D 캔버스 컨테이너 */
+    #game-container {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 1;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* 깊은 밤바다 유리질(Glassmorphism) HUD 패널 */
+    .glass-panel {
+      background: linear-gradient(145deg, rgba(8, 22, 48, 0.78), rgba(14, 18, 46, 0.72));
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(103, 210, 255, 0.28);
+      box-shadow: 0 10px 34px rgba(2, 6, 20, 0.68), inset 0 1px 0 rgba(186, 230, 253, 0.14);
+    }
+
+    /* 아케이드 스타일 입체 버튼 */
+    .arcade-btn {
+      background: linear-gradient(135deg, #0ea5e9 0%, #2563eb 50%, #6d28d9 100%);
+      border: 2px solid rgba(186, 230, 253, 0.75);
+      box-shadow: 0 8px 26px rgba(37, 99, 235, 0.55), inset 0 2px 6px rgba(255, 255, 255, 0.35);
+      transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
+    }
+
+    .arcade-btn:hover {
+      transform: translateY(-2px) scale(1.03);
+      box-shadow: 0 12px 32px rgba(56, 189, 248, 0.7), inset 0 2px 8px rgba(255, 255, 255, 0.48);
+      filter: brightness(1.08);
+    }
+
+    .arcade-btn:active {
+      transform: translateY(1px) scale(0.98);
+    }
+
+    /* 키보드 키캡 배지 */
+    .keycap {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 24px;
+      height: 22px;
+      padding: 0 6px;
+      font-size: 11px;
+      font-weight: 800;
+      color: #e0f2fe;
+      background: linear-gradient(180deg, #1d3a62 0%, #0d1f3a 100%);
+      border: 1px solid rgba(125, 211, 252, 0.55);
+      border-bottom: 3px solid #061022;
+      border-radius: 6px;
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.45);
+    }
+
+    /* ==================== 1인칭 SVG 콕핏 & 이펙트 레이어 ==================== */
+    #cockpit-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 12;
+      overflow: hidden;
+    }
+
+    #cockpit-svg {
+      position: absolute;
+      left: 50%;
+      bottom: -24px;
+      width: min(1220px, 114vw);
+      height: auto;
+      transform: translateX(-50%);
+      transform-origin: center bottom;
+      will-change: transform;
+      filter: drop-shadow(0 -10px 26px rgba(2, 8, 22, 0.85));
+    }
+
+    /* 방어막(G) 육각형 에너지 오버레이 */
+    #shield-svg-overlay {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      pointer-events: none;
+      z-index: 15;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+    }
+
+    #shield-svg-overlay.active {
+      opacity: 1;
+      animation: shieldPulse 1.1s ease-in-out infinite alternate;
+    }
+
+    @keyframes shieldPulse {
+      from { filter: drop-shadow(0 0 12px rgba(56, 189, 248, 0.55)); }
+      to { filter: drop-shadow(0 0 26px rgba(125, 211, 252, 0.95)); }
+    }
+
+    /* 2배 속도 부스트 방사형 SVG 스피드 라인 오버레이 */
+    #boost-svg-overlay {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      pointer-events: none;
+      z-index: 14;
+      opacity: 0;
+      transition: opacity 0.3s ease;
+    }
+
+    #boost-svg-overlay.active {
+      opacity: 1;
+      animation: boostZoom 0.45s ease-in-out infinite alternate;
+    }
+
+    @keyframes boostZoom {
+      from { transform: scale(1); }
+      to { transform: scale(1.045); }
+    }
+
+    /* 착수 물보라 SVG 오버레이 */
+    #splash-svg-overlay {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      pointer-events: none;
+      z-index: 16;
+      opacity: 0;
+      transform: translateY(24px) scale(0.95);
+      transition: opacity 0.22s ease-out, transform 0.28s ease-out;
+    }
+
+    #splash-svg-overlay.show {
+      opacity: 1;
+      transform: translateY(0) scale(1.02);
+    }
+
+    /* 공격(F) 1인칭 발사 섬광 SVG */
+    #attack-flash-svg {
+      position: fixed;
+      left: 50%;
+      bottom: 24%;
+      width: 240px;
+      height: 240px;
+      transform: translate(-50%, 50%) scale(0.4);
+      pointer-events: none;
+      z-index: 16;
+      opacity: 0;
+      transition: opacity 0.12s ease, transform 0.16s ease-out;
+    }
+
+    #attack-flash-svg.fire {
+      opacity: 1;
+      transform: translate(-50%, 50%) scale(1.15);
+    }
+
+    /* 심해 침몰 푸른 필터 + 상승하는 SVG 기포 오버레이 */
+    #underwater-overlay {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 18;
+      opacity: 0;
+      background: radial-gradient(circle at 50% 35%, rgba(8, 76, 130, 0.48), rgba(2, 16, 42, 0.92));
+      transition: opacity 0.6s ease;
+    }
+
+    #underwater-overlay.active {
+      opacity: 1;
+    }
+
+    @keyframes bubbleRise {
+      0% { transform: translateY(105vh) scale(0.65); opacity: 0; }
+      15% { opacity: 0.85; }
+      85% { opacity: 0.75; }
+      100% { transform: translateY(-12vh) scale(1.15); opacity: 0; }
+    }
+
+    .svg-bubble {
+      position: absolute;
+      bottom: -40px;
+      animation: bubbleRise linear infinite;
+    }
+
+    /* 승리 SVG 폭죽 레이어 */
+    #svg-fireworks-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 17;
+      overflow: hidden;
+    }
+
+    @keyframes fwPop {
+      0% { transform: translate(-50%, -50%) scale(0.15) rotate(0deg); opacity: 1; }
+      65% { transform: translate(-50%, -50%) scale(1.08) rotate(22deg); opacity: 0.95; }
+      100% { transform: translate(-50%, -50%) scale(1.38) rotate(36deg); opacity: 0; }
+    }
+
+    .svg-firework-burst {
+      position: absolute;
+      animation: fwPop 1.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    /* 피격/둔화 플래시 */
+    #damage-flash {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 19;
+      opacity: 0;
+      transition: opacity 0.16s ease;
+    }
+
+    /* [Z] 아이템 줍기 SVG 타겟 레티클 */
+    #pickup-reticle {
+      position: fixed;
+      pointer-events: none;
+      transform: translate(-50%, -50%);
+      z-index: 20;
+      transition: opacity 0.12s ease;
+    }
+
+    @keyframes reticleSpin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+
+    .reticle-ring {
+      transform-origin: 48px 48px;
+      animation: reticleSpin 3.6s linear infinite;
+    }
+
+    /* 중앙 플로팅 알림 메시지 */
+    @keyframes toastFloat {
+      0% { opacity: 0; transform: translate(-50%, 10px) scale(0.92); }
+      16% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+      82% { opacity: 1; transform: translate(-50%, -6px) scale(1); }
+      100% { opacity: 0; transform: translate(-50%, -18px) scale(0.95); }
+    }
+
+    .toast-animate {
+      animation: toastFloat 1.8s forwards ease-out;
+    }
+
+    /* 포트레이트 상태별 애니메이션 */
+    @keyframes portraitBounce {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-4px); }
+    }
+
+    @keyframes portraitShake {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-4px) rotate(-2deg); }
+      75% { transform: translateX(4px) rotate(2deg); }
+    }
+
+    .portrait-excited { animation: portraitBounce 0.45s ease-in-out infinite; }
+    .portrait-hurt { animation: portraitShake 0.28s ease-in-out 2; }
+  </style>
+<style id="compact-touch-ui">
+body.touch #hud { zoom: 0.55; }
+body.touch #hud > div { grid-template-columns: repeat(12, minmax(0, 1fr)); max-width: none; }
+body.touch #hud > div > div:nth-child(1) { grid-column: span 4; }
+body.touch #hud > div > div:nth-child(2) { grid-column: span 5; }
+body.touch #hud > div > div:nth-child(3) { grid-column: span 3; }
+body.touch #toast-container { top: 90px; zoom: 0.7; }
+body.touch #bottom-hud { transform: translateX(-50%) scale(0.55); }
+#t-btns { grid-template-columns: repeat(3, 50px); grid-auto-rows: 50px; gap: 6px; }
+.t-btn { font-size: 13px; opacity: 0.88; }
+.t-btn small { font-size: 9px; }
+#t-jump { font-size: 16px; }
+#t-joy-base { width: 104px; height: 104px; }
+@media (max-height: 350px) {
+  body.touch #hud { zoom: 0.48; }
+  body.touch #toast-container { top: 78px; zoom: 0.62; }
+}
+</style>
+</head>
+<body>
+  <!-- ==================== 1. Three.js 1인칭 3D 바다 캔버스 ==================== -->
+  <div id="game-container"></div>
+
+  <!-- ==================== 2. 1인칭 SVG 특수 효과 오버레이 모음 ==================== -->
+  <!-- 2-1. 2배 속도 부스트 황금빛 방사형 스피드 라인 SVG -->
+  <svg id="boost-svg-overlay" viewBox="0 0 1200 800" preserveAspectRatio="none">
+    <defs>
+      <radialGradient id="boostGlowGrad" cx="50%" cy="50%" r="65%">
+        <stop offset="52%" stop-color="#facc15" stop-opacity="0" />
+        <stop offset="86%" stop-color="#f59e0b" stop-opacity="0.22" />
+        <stop offset="100%" stop-color="#fef08a" stop-opacity="0.52" />
+      </radialGradient>
+      <linearGradient id="speedRayGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+        <stop offset="0%" stop-color="#fef08a" stop-opacity="0" />
+        <stop offset="65%" stop-color="#fde047" stop-opacity="0.72" />
+        <stop offset="100%" stop-color="#ffffff" stop-opacity="0.95" />
+      </linearGradient>
+    </defs>
+    <rect width="1200" height="800" fill="url(#boostGlowGrad)" />
+    <!-- 화면 사방에서 중심으로 뻗어오는 황금 스피드 라인 -->
+    <g stroke="url(#speedRayGrad)" stroke-linecap="round" opacity="0.78">
+      <line x1="0" y1="70" x2="290" y2="230" stroke-width="5" />
+      <line x1="0" y1="210" x2="250" y2="310" stroke-width="3.5" />
+      <line x1="0" y1="400" x2="240" y2="400" stroke-width="4.5" />
+      <line x1="0" y1="590" x2="250" y2="490" stroke-width="3.5" />
+      <line x1="0" y1="730" x2="290" y2="560" stroke-width="5" />
+      <line x1="1200" y1="70" x2="910" y2="230" stroke-width="5" />
+      <line x1="1200" y1="210" x2="950" y2="310" stroke-width="3.5" />
+      <line x1="1200" y1="400" x2="960" y2="400" stroke-width="4.5" />
+      <line x1="1200" y1="590" x2="950" y2="490" stroke-width="3.5" />
+      <line x1="1200" y1="730" x2="910" y2="560" stroke-width="5" />
+      <line x1="250" y1="0" x2="430" y2="195" stroke-width="4" />
+      <line x1="600" y1="0" x2="600" y2="155" stroke-width="4" />
+      <line x1="950" y1="0" x2="770" y2="195" stroke-width="4" />
+    </g>
+  </svg>
+
+  <!-- 2-2. 방어(G) 1인칭 푸른 육각형(Hexagon) 에너지 방어막 SVG -->
+  <svg id="shield-svg-overlay" viewBox="0 0 1200 800" preserveAspectRatio="none">
+    <defs>
+      <radialGradient id="shieldVignette" cx="50%" cy="50%" r="62%">
+        <stop offset="48%" stop-color="#38bdf8" stop-opacity="0.02" />
+        <stop offset="82%" stop-color="#0284c7" stop-opacity="0.28" />
+        <stop offset="100%" stop-color="#7dd3fc" stop-opacity="0.62" />
+      </radialGradient>
+      <pattern id="hexGridPattern" width="60" height="52" patternUnits="userSpaceOnUse">
+        <polygon points="30,1 58,15 58,37 30,51 2,37 2,15" fill="none" stroke="#7dd3fc" stroke-width="1.3" stroke-opacity="0.42" />
+      </pattern>
+      <mask id="hexEdgeMask">
+        <rect width="1200" height="800" fill="white" />
+        <ellipse cx="600" cy="400" rx="430" ry="270" fill="black" />
+      </mask>
+    </defs>
+    <rect width="1200" height="800" fill="url(#shieldVignette)" />
+    <rect width="1200" height="800" fill="url(#hexGridPattern)" mask="url(#hexEdgeMask)" />
+    <!-- 외곽 육각 에너지 프레임 -->
+    <polygon points="90,26 1110,26 1178,400 1110,774 90,774 22,400"
+             fill="none" stroke="#bae6fd" stroke-width="4" stroke-opacity="0.72" />
+    <polygon points="106,44 1094,44 1156,400 1094,756 106,756 44,400"
+             fill="none" stroke="#38bdf8" stroke-width="2" stroke-dasharray="16 10" stroke-opacity="0.8" />
+  </svg>
+
+  <!-- 2-3. 점프 착수 시 화면 가장자리 물보라 SVG -->
+  <svg id="splash-svg-overlay" viewBox="0 0 1200 800" preserveAspectRatio="none">
+    <defs>
+      <linearGradient id="splashWaterGrad" x1="0%" y1="100%" x2="0%" y2="0%">
+        <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.78" />
+        <stop offset="55%" stop-color="#bae6fd" stop-opacity="0.58" />
+        <stop offset="100%" stop-color="#ffffff" stop-opacity="0.92" />
+      </linearGradient>
+    </defs>
+    <!-- 좌측 물보라 파도 -->
+    <path d="M-20,820 L-20,420 Q45,495 110,435 Q85,555 190,520 Q135,630 270,630 Q180,710 340,760 L340,820 Z" fill="url(#splashWaterGrad)" />
+    <circle cx="145" cy="390" r="14" fill="#e0f2fe" opacity="0.85" />
+    <circle cx="220" cy="455" r="9" fill="#ffffff" opacity="0.85" />
+    <circle cx="88" cy="320" r="8" fill="#bae6fd" opacity="0.75" />
+    <!-- 우측 물보라 파도 -->
+    <path d="M1220,820 L1220,420 Q1155,495 1090,435 Q1115,555 1010,520 Q1065,630 930,630 Q1020,710 860,760 L860,820 Z" fill="url(#splashWaterGrad)" />
+    <circle cx="1055" cy="390" r="14" fill="#e0f2fe" opacity="0.85" />
+    <circle cx="980" cy="455" r="9" fill="#ffffff" opacity="0.85" />
+    <circle cx="1112" cy="320" r="8" fill="#bae6fd" opacity="0.75" />
+  </svg>
+
+  <!-- 2-4. 공격(F) 발사 시 중앙 황금 코인 충격파 섬광 SVG -->
+  <svg id="attack-flash-svg" viewBox="0 0 200 200">
+    <defs>
+      <radialGradient id="atkFlashGrad" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stop-color="#ffffff" stop-opacity="1" />
+        <stop offset="45%" stop-color="#fde047" stop-opacity="0.85" />
+        <stop offset="100%" stop-color="#38bdf8" stop-opacity="0" />
+      </radialGradient>
+    </defs>
+    <circle cx="100" cy="100" r="86" fill="url(#atkFlashGrad)" />
+    <polygon points="100,8 118,74 188,68 128,104 168,168 100,126 32,168 72,104 12,68 82,74"
+             fill="#fef9c3" stroke="#f59e0b" stroke-width="3" opacity="0.9" />
+  </svg>
+
+  <!-- 2-5. 침몰 실패 시 심해 푸른 필터 & 상승하는 SVG 기포 -->
+  <div id="underwater-overlay"></div>
+
+  <!-- 2-6. 승리 시 SVG 다색 폭죽 레이어 -->
+  <div id="svg-fireworks-layer"></div>
+
+  <!-- 2-7. 피격/둔화 플래시 -->
+  <div id="damage-flash"></div>
+
+  <!-- 2-8. [Z] 아이템 줍기 SVG 타겟 조준 레티클 -->
+  <div id="pickup-reticle" class="hidden opacity-0">
+    <div class="flex flex-col items-center">
+      <svg width="96" height="96" viewBox="0 0 96 96">
+        <g class="reticle-ring">
+          <circle cx="48" cy="48" r="34" fill="none" stroke="#fde047" stroke-width="2.6" stroke-dasharray="14 9" />
+          <path d="M48,6 L48,17 M48,79 L48,90 M6,48 L17,48 M79,48 L90,48" stroke="#fef08a" stroke-width="3" stroke-linecap="round" />
+        </g>
+        <circle cx="48" cy="48" r="24" fill="rgba(250, 204, 21, 0.14)" stroke="#38bdf8" stroke-width="1.8" />
+        <text x="48" y="54" text-anchor="middle" fill="#fef08a" font-size="18" font-weight="900">Z</text>
+      </svg>
+      <div class="glass-panel -mt-2 px-3 py-1 rounded-full border border-amber-300/70 text-[11px] font-extrabold text-amber-200 whitespace-nowrap shadow-lg">
+        <span id="pickup-reticle-label">Z로 줍기!</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 3. 1인칭 나무 배 콕핏 + 조타륜 + 김정민 두 손 SVG ==================== -->
+  <div id="cockpit-layer" class="hidden">
+    <svg id="cockpit-svg" viewBox="0 0 1200 390" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <!-- 나무 배 선체 그라데이션 -->
+        <linearGradient id="woodHullGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#8b5e3c" />
+          <stop offset="45%" stop-color="#6b4426" />
+          <stop offset="100%" stop-color="#3c2313" />
+        </linearGradient>
+        <linearGradient id="woodRailGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#53341d" />
+          <stop offset="50%" stop-color="#9e6d47" />
+          <stop offset="100%" stop-color="#4e301a" />
+        </linearGradient>
+        <linearGradient id="woodDeckGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#4b2f1c" />
+          <stop offset="100%" stop-color="#22130a" />
+        </linearGradient>
+        <linearGradient id="wheelWoodGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#b47d4f" />
+          <stop offset="50%" stop-color="#7c4e2b" />
+          <stop offset="100%" stop-color="#4a2b14" />
+        </linearGradient>
+        <radialGradient id="brassHubGrad" cx="40%" cy="35%" r="60%">
+          <stop offset="0%" stop-color="#fef08a" />
+          <stop offset="55%" stop-color="#d97706" />
+          <stop offset="100%" stop-color="#78350f" />
+        </radialGradient>
+        <linearGradient id="orangeVestGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#fb923c" />
+          <stop offset="55%" stop-color="#ea580c" />
+          <stop offset="100%" stop-color="#9a3412" />
+        </linearGradient>
+        <linearGradient id="briefcaseGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#9a7f5e" />
+          <stop offset="60%" stop-color="#765d41" />
+          <stop offset="100%" stop-color="#4a3926" />
+        </linearGradient>
+        <linearGradient id="skinHandGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#f7e3ce" />
+          <stop offset="100%" stop-color="#dcb796" />
+        </linearGradient>
+        <radialGradient id="compassGlow" cx="50%" cy="50%" r="55%">
+          <stop offset="0%" stop-color="#0c2d52" />
+          <stop offset="75%" stop-color="#071830" />
+          <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.55" />
+        </radialGradient>
+      </defs>
+
+      <!-- 3-1. 나무 배 뱃머리(선수) & 내부 갑판 -->
+      <g id="cockpit-hull">
+        <!-- 뱃머리 외곽 실루엣 -->
+        <path d="M90,390 L160,248 Q380,152 600,126 Q820,152 1040,248 L1110,390 Z"
+              fill="url(#woodDeckGrad)" stroke="#38bdf8" stroke-opacity="0.22" stroke-width="2" />
+
+        <!-- 갑판 나무 판자 결 -->
+        <g stroke="#6b4428" stroke-width="2" opacity="0.45">
+          <line x1="600" y1="145" x2="600" y2="390" />
+          <line x1="510" y1="158" x2="465" y2="390" />
+          <line x1="690" y1="158" x2="735" y2="390" />
+          <line x1="415" y1="184" x2="330" y2="390" />
+          <line x1="785" y1="184" x2="870" y2="390" />
+          <line x1="315" y1="220" x2="210" y2="390" />
+          <line x1="885" y1="220" x2="990" y2="390" />
+        </g>
+
+        <!-- 배 앞쪽 두꺼운 나무 난간(건웰) & 뱃머리 보강판 -->
+        <path d="M74,390 L146,238 Q372,136 600,108 Q828,136 1054,238 L1126,390 L1068,390 L1012,262 Q808,170 600,146 Q392,170 188,262 L132,390 Z"
+              fill="url(#woodRailGrad)" stroke="#2c170b" stroke-width="3.5" />
+
+        <!-- 뱃머리 중앙 황동 장식 & 등불 반사 -->
+        <polygon points="600,108 626,148 574,148" fill="url(#brassHubGrad)" stroke="#451a03" stroke-width="2" />
+        <circle cx="600" cy="134" r="5" fill="#fef08a" />
+
+        <!-- 좌측 갑판: 김정민의 낡은 갈색 서류가방 (업로드 캐릭터 시트 디테일) -->
+        <g transform="translate(215, 250) rotate(-14)">
+          <!-- 가방 손잡이 -->
+          <path d="M46,6 C46,-14 88,-14 88,6" fill="none" stroke="#4a3723" stroke-width="7" stroke-linecap="round" />
+          <!-- 가방 본체 -->
+          <rect x="6" y="8" width="124" height="90" rx="10" fill="url(#briefcaseGrad)" stroke="#2e2114" stroke-width="3" />
+          <!-- 모서리 가죽 덧댐 -->
+          <path d="M6,26 L26,8 L6,8 Z M130,26 L110,8 L130,8 Z M6,80 L26,98 L6,98 Z M130,80 L110,98 L130,98 Z" fill="#4f3c28" />
+          <!-- 낡은 긁힘 선 디테일 -->
+          <path d="M24,42 L42,38 M88,72 L106,66 M36,78 L46,74" stroke="#3b2b1a" stroke-width="1.8" opacity="0.65" />
+          <!-- 황동 잠금장치 -->
+          <rect x="34" y="28" width="12" height="16" rx="2" fill="#eab308" stroke="#713f12" stroke-width="1.5" />
+          <rect x="88" y="28" width="12" height="16" rx="2" fill="#eab308" stroke="#713f12" stroke-width="1.5" />
+          <line x1="8" y1="34" x2="128" y2="34" stroke="#3a2a1a" stroke-width="2.2" />
+        </g>
+
+        <!-- 우측 갑판: 달러($) 돈주머니 & 지폐 + 빛나는 항해 나침반 -->
+        <g transform="translate(845, 252) rotate(11)">
+          <!-- 삐져나온 초록 지폐 -->
+          <rect x="52" y="-4" width="28" height="36" rx="3" fill="#4ade80" stroke="#14532d" stroke-width="2" transform="rotate(16 66 14)" />
+          <rect x="44" y="-8" width="24" height="32" rx="3" fill="#22c55e" stroke="#14532d" stroke-width="2" transform="rotate(6 56 8)" />
+          <!-- 돈주머니 본체 -->
+          <path d="M26,26 C8,46 10,86 48,88 C86,86 88,46 70,26 Z" fill="#a1805d" stroke="#3b2817" stroke-width="3" />
+          <!-- 주머니 묶음 끈 -->
+          <rect x="28" y="22" width="40" height="8" rx="4" fill="#5c4028" />
+          <text x="48" y="69" text-anchor="middle" fill="#2b1b0e" font-size="30" font-weight="900">$</text>
+          <!-- 옆에 굴러다니는 반짝이는 금화 2개 -->
+          <circle cx="14" cy="76" r="11" fill="#facc15" stroke="#92400e" stroke-width="2" />
+          <circle cx="28" cy="84" r="9" fill="#fde047" stroke="#92400e" stroke-width="2" />
+        </g>
+
+        <!-- 중앙 우측 계기판: 실시간 반응하는 빛나는 항해 나침반 SVG -->
+        <g transform="translate(744, 212)">
+          <circle cx="0" cy="0" r="38" fill="#1e293b" stroke="url(#brassHubGrad)" stroke-width="5" />
+          <circle cx="0" cy="0" r="31" fill="url(#compassGlow)" stroke="#38bdf8" stroke-opacity="0.5" stroke-width="1.5" />
+          <!-- 방위 눈금 -->
+          <text x="0" y="-19" text-anchor="middle" fill="#fde047" font-size="9" font-weight="900">N</text>
+          <text x="21" y="3" text-anchor="middle" fill="#7dd3fc" font-size="8" font-weight="700">E</text>
+          <text x="-21" y="3" text-anchor="middle" fill="#7dd3fc" font-size="8" font-weight="700">W</text>
+          <text x="0" y="26" text-anchor="middle" fill="#7dd3fc" font-size="8" font-weight="700">S</text>
+          <!-- 조향 시 회전하는 나침반 바늘 -->
+          <g id="compass-needle" transform="rotate(0)">
+            <polygon points="0,-21 5,0 -5,0" fill="#ef4444" />
+            <polygon points="0,21 5,0 -5,0" fill="#e2e8f0" />
+            <circle cx="0" cy="0" r="4" fill="#fde047" />
+          </g>
+        </g>
+
+        <!-- 조타대 나무 기둥 -->
+        <path d="M558,390 L570,222 L630,222 L642,390 Z" fill="url(#woodHullGrad)" stroke="#2b170b" stroke-width="3" />
+      </g>
+
+      <!-- 3-2. 좌우 조향 시 실제처럼 회전하는 SVG 나무 조타륜 & 김정민의 두 손 -->
+      <g id="helm-wheel-group" transform="translate(600, 312)">
+        <g id="helm-rotator">
+          <!-- 8개의 깎은 나무 손잡이 살 -->
+          <g stroke="#2c170b" stroke-width="2.5" fill="url(#wheelWoodGrad)">
+            <rect x="-8" y="-142" width="16" height="284" rx="8" />
+            <rect x="-8" y="-142" width="16" height="284" rx="8" transform="rotate(45)" />
+            <rect x="-8" y="-142" width="16" height="284" rx="8" transform="rotate(90)" />
+            <rect x="-8" y="-142" width="16" height="284" rx="8" transform="rotate(135)" />
+          </g>
+
+          <!-- 외곽 둥근 조타륜 링 -->
+          <circle cx="0" cy="0" r="106" fill="none" stroke="#2c170b" stroke-width="28" />
+          <circle cx="0" cy="0" r="106" fill="none" stroke="url(#wheelWoodGrad)" stroke-width="22" />
+          <circle cx="0" cy="0" r="106" fill="none" stroke="#c89464" stroke-width="2" stroke-dasharray="18 22" opacity="0.55" />
+
+          <!-- 중앙 황동 허브 -->
+          <circle cx="0" cy="0" r="26" fill="url(#brassHubGrad)" stroke="#451a03" stroke-width="3.5" />
+          <circle cx="0" cy="0" r="10" fill="#fef3c7" stroke="#92400e" stroke-width="2" />
+
+          <!-- 조타륜 왼쪽을 꽉 쥔 김정민의 왼팔 & 왼손 (주황 구명조끼 소매 + 흰 셔츠) -->
+          <g id="left-hand-grip">
+            <!-- 주황 구명조끼 어깨/소매 끝 -->
+            <path d="M-190,110 Q-160,40 -126,12 L-96,38 Q-128,74 -146,128 Z" fill="url(#orangeVestGrad)" stroke="#431407" stroke-width="3" />
+            <!-- 흰 셔츠 소맷단 -->
+            <path d="M-142,32 L-108,0 L-88,22 L-120,54 Z" fill="#f1f5f9" stroke="#334155" stroke-width="2.5" />
+            <!-- 왼손 주먹 -->
+            <rect x="-125" y="-26" width="38" height="44" rx="14" fill="url(#skinHandGrad)" stroke="#4a3120" stroke-width="2.6" transform="rotate(-14 -106 -4)" />
+            <path d="M-116,-14 L-96,-18 M-116,-2 L-94,-6 M-114,10 L-94,6" stroke="#7c563a" stroke-width="2" stroke-linecap="round" />
+          </g>
+
+          <!-- 조타륜 오른쪽을 꽉 쥔 김정민의 오른팔 & 오른손 -->
+          <g id="right-hand-grip">
+            <path d="M190,110 Q160,40 126,12 L96,38 Q128,74 146,128 Z" fill="url(#orangeVestGrad)" stroke="#431407" stroke-width="3" />
+            <path d="M142,32 L108,0 L88,22 L120,54 Z" fill="#f1f5f9" stroke="#334155" stroke-width="2.5" />
+            <rect x="87" y="-26" width="38" height="44" rx="14" fill="url(#skinHandGrad)" stroke="#4a3120" stroke-width="2.6" transform="rotate(14 106 -4)" />
+            <path d="M116,-14 L96,-18 M116,-2 L94,-6 M114,10 L94,6" stroke="#7c563a" stroke-width="2" stroke-linecap="round" />
+          </g>
+        </g>
+      </g>
+    </svg>
+  </div>
+
+  <!-- ==================== 4. 중앙 플로팅 토스트 알림 ==================== -->
+  <div id="toast-container" class="fixed top-28 left-1/2 z-30 pointer-events-none"></div>
+
+  <!-- ==================== 5. 상단 HUD (실시간 SVG 캐릭터 포트레이트 + 타이머/진행도 + 부스트) ==================== -->
+  <div id="hud" class="fixed inset-x-0 top-0 p-3 md:p-4 z-20 pointer-events-none hidden">
+    <div class="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-12 gap-2.5 items-start">
+
+      <!-- 좌측 상단: 실시간 표정 변화 김정민 SVG 포트레이트 + 내구도(SVG 하트) + 코인/상어 -->
+      <div class="md:col-span-4 glass-panel rounded-2xl p-2.5 flex items-center gap-3 pointer-events-auto">
+        <!-- 실시간 표정 변화 김정민 포트레이트 프레임 -->
+        <div id="portrait-frame" class="relative w-20 h-20 shrink-0 rounded-2xl overflow-hidden border-2 border-cyan-400/60 bg-gradient-to-b from-sky-950 to-slate-950 shadow-inner">
+          <svg id="kim-portrait-svg" viewBox="0 0 120 120" class="w-full h-full">
+            <defs>
+              <radialGradient id="pBgNormal" cx="50%" cy="45%" r="60%">
+                <stop offset="0%" stop-color="#1e3a5f" />
+                <stop offset="100%" stop-color="#071326" />
+              </radialGradient>
+              <radialGradient id="pBgBoost" cx="50%" cy="45%" r="60%">
+                <stop offset="0%" stop-color="#f59e0b" />
+                <stop offset="100%" stop-color="#451a03" />
+              </radialGradient>
+              <linearGradient id="pHairGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stop-color="#7c6b53" />
+                <stop offset="65%" stop-color="#584936" />
+                <stop offset="100%" stop-color="#3a2f22" />
+              </linearGradient>
+            </defs>
+
+            <!-- 상태별 배경 원 -->
+            <rect id="p-bg" width="120" height="120" fill="url(#pBgNormal)" />
+            <!-- 부스트 시 황금 광채 -->
+            <g id="p-boost-aura" opacity="0">
+              <circle cx="60" cy="60" r="54" fill="none" stroke="#fde047" stroke-width="3" stroke-dasharray="10 6" />
+              <polygon points="18,22 21,30 29,30 23,35 25,43 18,38 11,43 13,35 7,30 15,30" fill="#fef08a" />
+              <polygon points="102,20 104,26 110,26 105,30 107,36 102,32 97,36 99,30 94,26 100,26" fill="#fef08a" />
+            </g>
+
+            <!-- 흰 셔츠 + 베이지 넥타이 + 주황 구명조끼 -->
+            <path d="M22,122 C24,96 36,88 60,88 C84,88 96,96 98,122 Z" fill="#f1f5f9" stroke="#1e293b" stroke-width="2" />
+            <polygon points="56,92 64,92 67,120 53,120" fill="#cbbba0" stroke="#786b57" stroke-width="1.2" />
+            <!-- 주황 구명조끼 -->
+            <path d="M18,122 C20,96 32,86 47,89 L50,122 Z" fill="#f97316" stroke="#7c2d12" stroke-width="2" />
+            <path d="M102,122 C100,96 88,86 73,89 L70,122 Z" fill="#f97316" stroke="#7c2d12" stroke-width="2" />
+            <!-- 구명조끼 검은 버클 스트랩 -->
+            <rect x="24" y="106" width="72" height="7" rx="2" fill="#334155" />
+            <rect x="54" y="104" width="12" height="11" rx="2" fill="#64748b" stroke="#0f172a" stroke-width="1.2" />
+
+            <!-- 목 -->
+            <rect x="53" y="80" width="14" height="12" rx="4" fill="#ebd0b3" />
+
+            <!-- 얼굴 윤곽 -->
+            <ellipse cx="60" cy="57" rx="34" ry="30" fill="#f5e1ca" stroke="#2d1f15" stroke-width="2.4" />
+            <!-- 양 볼 홍조 -->
+            <ellipse cx="37" cy="65" rx="6" ry="3" fill="#f87171" opacity="0.25" />
+            <ellipse cx="83" cy="65" rx="6" ry="3" fill="#f87171" opacity="0.25" />
+
+            <!-- 평상시/부스트/공격/방어 눈 (오른쪽 붉은 눈 + 왼쪽 푸른 눈 오드아이!) -->
+            <g id="p-eyes-open">
+              <!-- 화면 왼쪽(김정민 오른쪽 눈): 붉은 오드아이 -->
+              <ellipse cx="43" cy="56" rx="9.5" ry="6.2" fill="#ffffff" stroke="#23160f" stroke-width="2" />
+              <circle cx="44.5" cy="56" r="4.6" fill="#d92638" />
+              <circle cx="44.5" cy="56" r="2.1" fill="#180507" />
+              <circle cx="42.8" cy="54" r="1.4" fill="#ffffff" />
+
+              <!-- 화면 오른쪽(김정민 왼쪽 눈): 푸른 오드아이 -->
+              <ellipse cx="77" cy="56" rx="9.5" ry="6.2" fill="#ffffff" stroke="#23160f" stroke-width="2" />
+              <circle cx="75.5" cy="56" r="4.6" fill="#2493d6" />
+              <circle cx="75.5" cy="56" r="2.1" fill="#061829" />
+              <circle cx="73.8" cy="54" r="1.4" fill="#ffffff" />
+            </g>
+
+            <!-- 부스트 시 눈에 반짝이는 별 하이라이트 -->
+            <g id="p-eyes-star" opacity="0">
+              <polygon points="44,50 45.5,54 49.5,55.5 45.5,57 44,61 42.5,57 38.5,55.5 42.5,54" fill="#fef08a" />
+              <polygon points="76,50 77.5,54 81.5,55.5 77.5,57 76,61 74.5,57 70.5,55.5 74.5,54" fill="#fef08a" />
+            </g>
+
+            <!-- 피격/침몰 시 찡그린 눈 (> <) -->
+            <g id="p-eyes-hurt" opacity="0" stroke="#23160f" stroke-width="2.8" stroke-linecap="round" fill="none">
+              <path d="M36,51 L48,56 L36,61" />
+              <path d="M84,51 L72,56 L84,61" />
+            </g>
+
+            <!-- 승리 시 환하게 웃는 눈 (^ ^) -->
+            <g id="p-eyes-happy" opacity="0" stroke="#23160f" stroke-width="2.8" stroke-linecap="round" fill="none">
+              <path d="M35,58 Q43,49 51,58" />
+              <path d="M69,58 Q77,49 85,58" />
+            </g>
+
+            <!-- 눈썹 (표정에 따라 각도 변경) -->
+            <g id="p-brows" stroke="#36281c" stroke-width="2.4" stroke-linecap="round" fill="none">
+              <path d="M33,47 Q43,47 51,50" />
+              <path d="M87,47 Q77,47 69,50" />
+            </g>
+
+            <!-- 작은 코 -->
+            <circle cx="58.5" cy="63" r="1" fill="#6b4e38" />
+            <circle cx="61.5" cy="63" r="1" fill="#6b4e38" />
+
+            <!-- 표정별 입 모양 -->
+            <!-- 1) 기본 장난기 미소 -->
+            <path id="p-mouth-smirk" d="M44,72 Q60,78 77,69 Q62,84 44,72 Z" fill="#ffffff" stroke="#23160f" stroke-width="1.9" />
+            <!-- 2) 부스트/점프/승리 환호 입 -->
+            <path id="p-mouth-cheer" opacity="0" d="M44,69 Q60,72 76,69 Q74,84 60,84 Q46,84 44,69 Z" fill="#ef4444" stroke="#23160f" stroke-width="1.9" />
+            <!-- 3) 피격/침몰 당황 입 -->
+            <path id="p-mouth-hurt" opacity="0" d="M47,76 Q53,71 60,76 Q67,81 73,75" fill="none" stroke="#23160f" stroke-width="2.4" stroke-linecap="round" />
+
+            <!-- 갈색 바가지 머리 + 정수리 삐침 -->
+            <path d="M23,51 C21,22 40,12 60,12 C80,12 99,22 97,51 L87,46 L86,38 L78,46 L60,44 L59,36 L53,45 L33,46 Z"
+                  fill="url(#pHairGrad)" stroke="#261c13" stroke-width="2.2" stroke-linejoin="round" />
+            <!-- 정수리 삐친 머리 -->
+            <path d="M58,13 Q63,4 69,11" fill="none" stroke="#3a2f22" stroke-width="2.4" stroke-linecap="round" />
+
+            <!-- 방어막 활성화 시 포트레이트 위 푸른 육각 반사광 -->
+            <rect id="p-shield-tint" width="120" height="120" fill="#38bdf8" opacity="0" />
+          </svg>
+          <span id="portrait-mood-tag" class="absolute bottom-0.5 inset-x-0.5 text-center text-[9px] font-extrabold bg-slate-950/75 text-cyan-200 rounded-md py-0.5">항해 중</span>
+        </div>
+
+        <!-- 배 내구도(SVG 하트) & 코인/상어 카운트 -->
+        <div class="flex-1 min-w-0 flex flex-col gap-1.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-extrabold text-sky-200">선장 김정민</span>
+            <span id="speed-readout" class="text-[11px] font-bold text-cyan-300">12.0 m/s</span>
+          </div>
+
+          <!-- 배 내구도 SVG 하트 컨테이너 -->
+          <div id="hp-display" class="flex items-center gap-1"></div>
+
+          <!-- 획득 코인 & 처치 상어 SVG 통계 -->
+          <div class="flex items-center gap-3 text-xs font-bold pt-0.5">
+            <span class="flex items-center gap-1 text-amber-300">
+              <svg width="16" height="16" viewBox="0 0 24 24">
+                <circle cx="12" cy="12" r="10" fill="#f59e0b" stroke="#fef08a" stroke-width="2" />
+                <text x="12" y="16" text-anchor="middle" fill="#fffbeb" font-size="12" font-weight="900">$</text>
+              </svg>
+              <span id="coin-count">0</span>
+            </span>
+            <span class="flex items-center gap-1 text-cyan-300">
+              <svg width="17" height="17" viewBox="0 0 24 24">
+                <path d="M2,16 Q10,13 13,4 Q16,12 22,16 Z" fill="#38bdf8" stroke="#bae6fd" stroke-width="1.5" />
+              </svg>
+              <span id="shark-count">0</span>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 중앙 상단: 3분 카운트다운 타이머 + 2,000m 도시 항구 진행 바 (SVG 배 -> SVG 도시) -->
+      <div class="md:col-span-5 glass-panel rounded-2xl p-3 flex flex-col gap-2">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <svg width="20" height="20" viewBox="0 0 24 24" class="text-cyan-300">
+              <circle cx="12" cy="13" r="8" fill="none" stroke="currentColor" stroke-width="2.2" />
+              <path d="M12,9 L12,13 L15,15 M9,2 L15,2" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+            </svg>
+            <span id="timer-display" class="font-title text-2xl md:text-3xl text-white tracking-widest drop-shadow">03:00</span>
+          </div>
+          <div class="text-right">
+            <div class="text-[10px] text-sky-300/90">도시 항구까지 남은 거리</div>
+            <div class="text-sm font-black text-cyan-200"><span id="dist-remaining">2,000</span>m</div>
+          </div>
+        </div>
+
+        <!-- 진행도 바 + 움직이는 SVG 배 아이콘 + SVG 도시 스카이라인 -->
+        <div class="relative w-full h-4 bg-slate-950/90 rounded-full border border-sky-400/35 px-1 flex items-center">
+          <div id="progress-fill" class="h-2.5 rounded-full bg-gradient-to-r from-blue-600 via-cyan-400 to-amber-300 transition-all duration-150" style="width: 0%;"></div>
+          <!-- 이동하는 미니 SVG 나무 배 -->
+          <div id="progress-boat-icon" class="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 transition-all duration-150" style="left: 2%;">
+            <svg width="26" height="20" viewBox="0 0 32 24">
+              <path d="M4,15 L28,15 L23,22 L9,22 Z" fill="#b45309" stroke="#fef08a" stroke-width="1.4" />
+              <path d="M15,3 L15,14 L24,14 Z" fill="#38bdf8" stroke="#e0f2fe" stroke-width="1.2" />
+            </svg>
+          </div>
+          <!-- 결승 도시 SVG 아이콘 -->
+          <div class="absolute right-1 top-1/2 -translate-y-1/2">
+            <svg width="22" height="20" viewBox="0 0 24 22">
+              <rect x="2" y="9" width="6" height="12" fill="#64748b" />
+              <rect x="9" y="3" width="7" height="18" fill="#94a3b8" />
+              <rect x="17" y="7" width="5" height="14" fill="#64748b" />
+              <rect x="11" y="6" width="2" height="2" fill="#fde047" />
+              <rect x="11" y="10" width="2" height="2" fill="#fde047" />
+              <rect x="4" y="12" width="2" height="2" fill="#7dd3fc" />
+              <rect x="19" y="10" width="2" height="2" fill="#fde047" />
+            </svg>
+          </div>
+        </div>
+      </div>
+
+      <!-- 우측 상단: 사운드/재시작 버튼 + 2배 속도 부스트 SVG 원형 타이머 -->
+      <div class="md:col-span-3 flex flex-col gap-2 items-end">
+        <div class="flex items-center gap-2 pointer-events-auto">
+          <button id="mute-btn" class="glass-panel hover:bg-sky-900/70 px-3 py-2 rounded-xl text-xs font-bold text-sky-100 flex items-center gap-1.5 transition cursor-pointer">
+            <svg id="mute-svg-on" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" />
+              <path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a9.5 9.5 0 0 1 0 14" stroke-linecap="round" />
+            </svg>
+            <svg id="mute-svg-off" class="hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#f87171" stroke-width="2.2">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="#f87171" />
+              <line x1="22" y1="9" x2="16" y2="15" stroke-linecap="round" />
+              <line x1="16" y1="9" x2="22" y2="15" stroke-linecap="round" />
+            </svg>
+            <span id="mute-label">사운드 ON</span>
+          </button>
+          <button id="restart-mini-btn" class="glass-panel hover:bg-sky-900/70 px-3 py-2 rounded-xl text-xs font-bold text-sky-100 transition cursor-pointer">
+            재시작
+          </button>
+        </div>
+
+        <!-- 10초 2배 속도 부스트 원형 SVG 게이지 카드 -->
+        <div id="boost-panel" class="w-full glass-panel rounded-2xl p-2.5 border-amber-400/75 bg-amber-950/55 hidden flex items-center gap-3">
+          <div class="relative w-12 h-12 shrink-0">
+            <svg width="48" height="48" viewBox="0 0 48 48" class="-rotate-90">
+              <circle cx="24" cy="24" r="20" fill="none" stroke="rgba(255,255,255,0.14)" stroke-width="4.5" />
+              <circle id="boost-ring-circle" cx="24" cy="24" r="20" fill="none" stroke="#fde047" stroke-width="4.5"
+                      stroke-linecap="round" stroke-dasharray="125.66" stroke-dashoffset="0" />
+            </svg>
+            <span id="boost-time-text" class="absolute inset-0 flex items-center justify-center text-[11px] font-black text-yellow-200">10.0</span>
+          </div>
+          <div class="flex-1 min-w-0">
+            <div class="text-xs font-extrabold text-amber-300" id="boost-label-title">2배 속도 부스트!</div>
+            <div class="text-[10px] text-amber-100/85" id="boost-label-sub">배 속도가 2배로 가속 중</div>
+          </div>
+        </div>
+
+        <!-- 해초 둔화 경고 배지 -->
+        <div id="slow-badge" class="w-full glass-panel rounded-xl px-3 py-1.5 border-emerald-400/60 bg-emerald-950/65 text-xs font-bold text-emerald-200 hidden text-center">
+          <span class="kb-only">해초 감속 중! 점프(Space)로 회피하세요</span><span class="touch-only">해초 감속 중! 점프 버튼으로 회피하세요</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 6. 하단 우측 HUD (아이템 슬롯 Z/X/C + 공격 F / 방어 G 쿨타임 SVG 링 + 조작 요약) ==================== -->
+  <div id="bottom-hud" class="fixed right-3 bottom-3 z-20 pointer-events-none hidden flex flex-col items-end gap-2">
+
+    <!-- 공격(F) & 방어(G) 스킬 원형 SVG 쿨타임/지속시간 링 -->
+    <div class="glass-panel rounded-2xl px-3 py-2 flex items-center gap-3 pointer-events-auto">
+      <!-- [F] 공격 스킬 링 -->
+      <div class="flex items-center gap-2">
+        <div class="relative w-12 h-12">
+          <svg width="48" height="48" viewBox="0 0 48 48" class="-rotate-90">
+            <circle cx="24" cy="24" r="19" fill="rgba(15,23,42,0.8)" stroke="rgba(251,191,36,0.22)" stroke-width="4" />
+            <circle id="attack-ring" cx="24" cy="24" r="19" fill="none" stroke="#facc15" stroke-width="4"
+                    stroke-linecap="round" stroke-dasharray="119.38" stroke-dashoffset="0" />
+          </svg>
+          <div class="absolute inset-0 flex flex-col items-center justify-center">
+            <svg width="16" height="16" viewBox="0 0 24 24">
+              <polygon points="13,2 4,14 11,14 10,22 20,10 13,10" fill="#fde047" />
+            </svg>
+            <span class="text-[9px] font-black text-amber-200 leading-none">F</span>
+          </div>
+        </div>
+        <div class="text-[10px]">
+          <div class="font-extrabold text-amber-200">공격</div>
+          <div id="attack-status-text" class="text-sky-200/80">준비 완료</div>
+        </div>
+      </div>
+
+      <div class="w-px h-9 bg-sky-400/25"></div>
+
+      <!-- [G] 방어 스킬 링 -->
+      <div class="flex items-center gap-2">
+        <div class="relative w-12 h-12">
+          <svg width="48" height="48" viewBox="0 0 48 48" class="-rotate-90">
+            <circle cx="24" cy="24" r="19" fill="rgba(15,23,42,0.8)" stroke="rgba(56,189,248,0.22)" stroke-width="4" />
+            <circle id="shield-ring" cx="24" cy="24" r="19" fill="none" stroke="#38bdf8" stroke-width="4"
+                    stroke-linecap="round" stroke-dasharray="119.38" stroke-dashoffset="0" />
+          </svg>
+          <div class="absolute inset-0 flex flex-col items-center justify-center">
+            <svg width="16" height="16" viewBox="0 0 24 24">
+              <path d="M12,2 L20,6 V12 C20,17 16.5,20.5 12,22 C7.5,20.5 4,17 4,12 V6 Z" fill="#38bdf8" stroke="#e0f2fe" stroke-width="1.3" />
+            </svg>
+            <span class="text-[9px] font-black text-cyan-100 leading-none">G</span>
+          </div>
+        </div>
+        <div class="text-[10px]">
+          <div class="font-extrabold text-cyan-200">방어막</div>
+          <div id="shield-status-text" class="text-sky-200/80">준비 완료</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 보유 아이템 3칸 슬롯 (SVG 아이콘 + Z/X/C 안내) -->
+    <div class="glass-panel rounded-2xl px-3 py-2 flex items-center gap-2.5 pointer-events-auto">
+      <div class="flex flex-col text-right pr-1">
+        <span class="text-[11px] font-extrabold text-sky-200">아이템 슬롯</span>
+        <span class="kb-only text-[10px] text-cyan-300/90">Z 줍기 · X 사용 · C 놓기</span>
+        <span class="touch-only text-[10px] text-cyan-300/90">줍기 · 사용 · 놓기 버튼</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <div class="w-12 h-12 rounded-xl bg-slate-950/85 border-2 border-amber-300/75 flex flex-col items-center justify-center relative shadow">
+          <div id="slot-svg-0" class="w-7 h-7 flex items-center justify-center text-slate-600 text-xs">—</div>
+          <span id="slot-name-0" class="text-[8px] text-sky-200 truncate max-w-[44px]">비어있음</span>
+          <span class="absolute -top-1.5 -left-1.5 w-4 h-4 rounded-full bg-amber-400 text-slate-950 text-[9px] font-black flex items-center justify-center">1</span>
+        </div>
+        <div class="w-12 h-12 rounded-xl bg-slate-950/85 border border-sky-400/35 flex flex-col items-center justify-center relative">
+          <div id="slot-svg-1" class="w-7 h-7 flex items-center justify-center text-slate-600 text-xs">—</div>
+          <span id="slot-name-1" class="text-[8px] text-sky-200 truncate max-w-[44px]">비어있음</span>
+          <span class="absolute -top-1.5 -left-1.5 w-4 h-4 rounded-full bg-slate-700 text-sky-100 text-[9px] font-black flex items-center justify-center">2</span>
+        </div>
+        <div class="w-12 h-12 rounded-xl bg-slate-950/85 border border-sky-400/35 flex flex-col items-center justify-center relative">
+          <div id="slot-svg-2" class="w-7 h-7 flex items-center justify-center text-slate-600 text-xs">—</div>
+          <span id="slot-name-2" class="text-[8px] text-sky-200 truncate max-w-[44px]">비어있음</span>
+          <span class="absolute -top-1.5 -left-1.5 w-4 h-4 rounded-full bg-slate-700 text-sky-100 text-[9px] font-black flex items-center justify-center">3</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 컴팩트 PC 조작 요약 미니 패널 -->
+    <div class="kb-only glass-panel rounded-xl px-2.5 py-1.5 flex flex-wrap justify-end gap-x-2.5 gap-y-1 text-[10px] text-sky-100/90 max-w-md">
+      <span><span class="keycap">←→</span> 조향</span>
+      <span><span class="keycap">↑↓</span> 가감속</span>
+      <span><span class="keycap">Space</span> 점프</span>
+      <span><span class="keycap">Z</span>/<span class="keycap">X</span>/<span class="keycap">C</span> 아이템</span>
+      <span><span class="keycap">F</span> 공격</span>
+      <span><span class="keycap">G</span> 방어</span>
+    </div>
+  </div>
+
+  <!-- ==================== 7. 시작 화면 모달 (고화질 김정민 SVG 일러스트 + 조작법 안내) ==================== -->
+  <div id="start-screen" class="fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm">
+    <div class="glass-panel max-w-3xl w-full rounded-3xl p-5 md:p-7 border border-sky-400/45 relative overflow-hidden">
+      <div class="absolute -top-24 left-1/2 -translate-x-1/2 w-[28rem] h-48 bg-cyan-500/20 blur-3xl rounded-full pointer-events-none"></div>
+
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
+        <!-- 좌측: 고화질 김정민 SVG 캐릭터 카드 -->
+        <div class="md:col-span-5 flex flex-col items-center">
+          <div class="w-48 h-56 rounded-3xl bg-gradient-to-b from-sky-900/75 via-indigo-950/80 to-slate-950/90 border-2 border-cyan-400/45 p-2 shadow-2xl relative overflow-hidden">
+            <!-- 시작 화면 전용 고화질 김정민 SVG 일러스트 -->
+            <svg viewBox="0 0 200 235" class="w-full h-full">
+              <defs>
+                <radialGradient id="heroBgMoon" cx="50%" cy="32%" r="55%">
+                  <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.35" />
+                  <stop offset="100%" stop-color="#040d1f" stop-opacity="0" />
+                </radialGradient>
+                <linearGradient id="heroHair" x1="0%" y1="0%" x2="0%" y2="100%">
+                  <stop offset="0%" stop-color="#8b795e" />
+                  <stop offset="65%" stop-color="#5d4d3a" />
+                  <stop offset="100%" stop-color="#3a2f22" />
+                </linearGradient>
+              </defs>
+              <circle cx="100" cy="80" r="85" fill="url(#heroBgMoon)" />
+              <!-- 배경 신비로운 보라/청록 크리스탈 -->
+              <polygon points="16,195 28,136 42,195" fill="#8b5cf6" opacity="0.55" />
+              <polygon points="160,195 174,126 188,195" fill="#2dd4bf" opacity="0.55" />
+              <!-- 낡은 서류가방 -->
+              <g transform="translate(136, 178)">
+                <path d="M14,2 C14,-8 32,-8 32,2" fill="none" stroke="#4a3825" stroke-width="3.5" />
+                <rect x="2" y="2" width="42" height="32" rx="4" fill="#846b4b" stroke="#312416" stroke-width="2" />
+                <rect x="11" y="9" width="5" height="6" fill="#facc15" />
+                <rect x="30" y="9" width="5" height="6" fill="#facc15" />
+              </g>
+              <!-- 김정민 상체 & 청바지 -->
+              <rect x="78" y="168" width="16" height="46" rx="5" fill="#3b587a" stroke="#1e293b" stroke-width="2" />
+              <rect x="106" y="168" width="16" height="46" rx="5" fill="#3b587a" stroke="#1e293b" stroke-width="2" />
+              <!-- 흰 셔츠 & 베이지 넥타이 -->
+              <path d="M62,174 L68,122 L132,122 L138,174 Z" fill="#f8fafc" stroke="#1e293b" stroke-width="2.2" />
+              <polygon points="94,124 106,124 109,166 100,174 91,166" fill="#cbbba0" stroke="#786b57" stroke-width="1.4" />
+              <!-- 주황 구명조끼 -->
+              <path d="M58,172 C58,132 70,118 89,122 L91,172 Z" fill="#f97316" stroke="#7c2d12" stroke-width="2.2" />
+              <path d="M142,172 C142,132 130,118 111,122 L109,172 Z" fill="#f97316" stroke="#7c2d12" stroke-width="2.2" />
+              <rect x="64" y="152" width="72" height="8" rx="3" fill="#334155" />
+              <rect x="93" y="150" width="14" height="12" rx="2" fill="#94a3b8" stroke="#0f172a" stroke-width="1.5" />
+              <!-- 허리 양쪽 돈주머니 & 지폐 -->
+              <circle cx="67" cy="175" r="11" fill="#a1805d" stroke="#3b2817" stroke-width="2" />
+              <circle cx="59" cy="176" r="4.5" fill="#facc15" stroke="#854d0e" stroke-width="1.2" />
+              <circle cx="133" cy="175" r="11" fill="#a1805d" stroke="#3b2817" stroke-width="2" />
+              <text x="133" y="179" text-anchor="middle" fill="#2b1b0e" font-size="11" font-weight="900">$</text>
+              <!-- 목 & 머리 -->
+              <rect x="92" y="109" width="16" height="16" rx="4" fill="#ebd0b3" />
+              <ellipse cx="100" cy="76" rx="45" ry="39" fill="#f5e1ca" stroke="#261a11" stroke-width="2.8" />
+              <!-- 오드아이 (오른쪽 붉은 눈 / 왼쪽 푸른 눈) -->
+              <ellipse cx="78" cy="76" rx="12" ry="8" fill="#ffffff" stroke="#23160f" stroke-width="2.4" />
+              <circle cx="80" cy="76" r="5.8" fill="#d92638" />
+              <circle cx="80" cy="76" r="2.6" fill="#180507" />
+              <circle cx="78" cy="73.5" r="1.8" fill="#ffffff" />
+              <ellipse cx="122" cy="76" rx="12" ry="8" fill="#ffffff" stroke="#23160f" stroke-width="2.4" />
+              <circle cx="120" cy="76" r="5.8" fill="#2493d6" />
+              <circle cx="120" cy="76" r="2.6" fill="#061829" />
+              <circle cx="118" cy="73.5" r="1.8" fill="#ffffff" />
+              <!-- 눈썹 & 자신감 넘치는 미소 -->
+              <path d="M64,63 Q78,64 89,68" fill="none" stroke="#36281c" stroke-width="3" stroke-linecap="round" />
+              <path d="M136,63 Q122,64 111,68" fill="none" stroke="#36281c" stroke-width="3" stroke-linecap="round" />
+              <path d="M78,96 Q100,104 123,92 Q103,113 78,96 Z" fill="#ffffff" stroke="#23160f" stroke-width="2.4" />
+              <!-- 갈색 바가지 머리 -->
+              <path d="M51,69 C48,30 72,18 100,18 C128,18 152,30 149,69 L136,62 L134,51 L124,62 L100,59 L99,48 L91,60 L64,62 Z"
+                    fill="url(#heroHair)" stroke="#261c13" stroke-width="2.6" stroke-linejoin="round" />
+              <path d="M97,19 Q104,7 112,17" fill="none" stroke="#3a2f22" stroke-width="3" stroke-linecap="round" />
+              <!-- 물결 베이스 -->
+              <path d="M0,214 Q50,202 100,214 T200,214 L200,235 L0,235 Z" fill="#0284c7" opacity="0.55" />
+            </svg>
+          </div>
+          <div class="mt-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-cyan-950/80 border border-cyan-400/40 text-[11px] font-bold text-cyan-200">
+            1인칭 SVG + 3D 바다 항해
+          </div>
+        </div>
+
+        <!-- 우측: 타이틀, 목표, 조작법 안내 -->
+        <div class="md:col-span-7 text-left">
+          <h1 class="font-title text-3xl md:text-4xl text-transparent bg-clip-text bg-gradient-to-r from-sky-200 via-cyan-200 to-amber-200 mb-1.5">
+            김정민의 바다 탈출
+          </h1>
+          <p class="text-xs md:text-sm text-sky-200/90 leading-relaxed mb-4">
+            1인칭 시점으로 조타륜을 쥐고 어두운 크리스탈 밤바다를 돌파하세요!<br/>
+            <strong class="text-amber-300">3분 안에 2,000m 앞 도시 항구</strong>에 도착하면 탈출 성공!
+            <strong class="text-yellow-300">황금 코인</strong>을 먹으면 <strong class="text-yellow-300">10초 동안 2배 가속</strong>됩니다.
+          </p>
+
+          <!-- 터치 조작 안내 그리드 (터치 기기 전용) -->
+          <div class="touch-only grid grid-cols-2 gap-2 mb-4 text-xs">
+            <div class="bg-slate-900/75 border border-sky-500/25 rounded-xl p-2">
+              <div class="mb-1 flex gap-1"><span class="keycap">왼쪽 조이스틱</span></div>
+              <div class="font-bold text-white">좌우 조향 · 위/아래로 가속/감속</div>
+            </div>
+            <div class="bg-slate-900/75 border border-sky-500/25 rounded-xl p-2">
+              <div class="mb-1"><span class="keycap">점프 버튼</span></div>
+              <div class="font-bold text-white">배 점프 (상어·해초 회피)</div>
+            </div>
+            <div class="bg-slate-900/75 border border-sky-500/25 rounded-xl p-2">
+              <div class="mb-1 flex gap-1"><span class="keycap">줍기</span><span class="keycap">사용</span><span class="keycap">놓기</span></div>
+              <div class="font-bold text-white">아이템 줍기·사용·놓기 버튼</div>
+            </div>
+            <div class="bg-slate-900/75 border border-sky-500/25 rounded-xl p-2">
+              <div class="mb-1 flex gap-1"><span class="keycap">공격</span><span class="keycap">방어</span><span class="keycap">화면 드래그</span></div>
+              <div class="font-bold text-white">코인 충격파 · 육각 방어막 · 시점 돌리기</div>
+            </div>
+          </div>
+
+          <!-- 키보드 조작 안내 그리드 -->
+          <div class="kb-only grid grid-cols-2 gap-2 mb-4 text-xs">
+            <div class="bg-slate-900/75 border border-sky-500/25 rounded-xl p-2">
+              <div class="mb-1 flex gap-1"><span class="keycap">← →</span><span class="keycap">↑ ↓</span></div>
+              <div class="font-bold text-white">좌우 조향 · 가속/감속</div>
+            </div>
+            <div class="bg-slate-900/75 border border-sky-500/25 rounded-xl p-2">
+              <div class="mb-1"><span class="keycap">Space</span></div>
+              <div class="font-bold text-white">배 점프 (상어·해초 회피)</div>
+            </div>
+            <div class="bg-slate-900/75 border border-sky-500/25 rounded-xl p-2">
+              <div class="mb-1 flex gap-1"><span class="keycap">Z</span><span class="keycap">X</span><span class="keycap">C</span></div>
+              <div class="font-bold text-white">아이템 줍기·사용·놓기</div>
+            </div>
+            <div class="bg-slate-900/75 border border-sky-500/25 rounded-xl p-2">
+              <div class="mb-1 flex gap-1"><span class="keycap">F</span><span class="keycap">G</span></div>
+              <div class="font-bold text-white">코인 충격파 · 육각 방어막</div>
+            </div>
+          </div>
+
+          <!-- 아이템 효과 요약 -->
+          <div class="bg-sky-950/60 border border-sky-400/25 rounded-xl p-2.5 mb-5 text-[11px] text-sky-100/90 space-y-1">
+            <div><strong class="text-amber-300">황금 돈주머니 (X):</strong> 5초 부스트 + 무적 보호</div>
+            <div><strong class="text-rose-300">구명 부표 (X):</strong> 배 내구도 +1 회복</div>
+            <div><strong class="text-pink-300">장난감 미끼 (X / C):</strong> X 전방 상어 일제 퇴치 · C 바다에 놓아 상어 유인 함정</div>
+          </div>
+
+          <button id="start-btn" class="arcade-btn w-full py-3.5 rounded-2xl font-title text-2xl text-white tracking-wide cursor-pointer">
+            출항하기 (1인칭 게임 시작)
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 8. 게임 종료 (승리 / 침몰 실패) 모달 ==================== -->
+  <div id="end-screen" class="fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-950/55 backdrop-blur-xs hidden">
+    <div class="glass-panel max-w-lg w-full rounded-3xl p-6 md:p-8 text-center border-2 border-sky-400/50">
+      <div id="end-badge" class="inline-flex items-center gap-1.5 px-4 py-1 rounded-full text-xs font-extrabold mb-3"></div>
+      <h2 id="end-title" class="font-title text-4xl mb-2"></h2>
+      <p id="end-desc" class="text-sm text-sky-100/90 mb-5 leading-relaxed"></p>
+
+      <div class="grid grid-cols-3 gap-2.5 mb-6">
+        <div class="bg-slate-900/80 border border-sky-500/25 rounded-2xl p-3">
+          <div class="text-[11px] text-sky-300 mb-1" id="stat-label-1">소요 시간</div>
+          <div class="font-title text-xl text-white" id="stat-val-1">00:00</div>
+        </div>
+        <div class="bg-slate-900/80 border border-sky-500/25 rounded-2xl p-3">
+          <div class="text-[11px] text-amber-300 mb-1">획득 코인</div>
+          <div class="font-title text-xl text-amber-200" id="stat-val-2">0</div>
+        </div>
+        <div class="bg-slate-900/80 border border-sky-500/25 rounded-2xl p-3">
+          <div class="text-[11px] text-cyan-300 mb-1">처치한 상어</div>
+          <div class="font-title text-xl text-cyan-200" id="stat-val-3">0</div>
+        </div>
+      </div>
+
+      <button id="retry-btn" class="arcade-btn px-10 py-3.5 rounded-2xl font-title text-2xl text-white tracking-wide cursor-pointer">
+        다시하기
+      </button>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. 게임 전역 설정 및 상수 정의
+    // =========================================================================
+    const GAME_CONFIG = {
+      TARGET_DISTANCE: 2000,      // 도시 항구까지 목표 거리 (m)
+      TIME_LIMIT: 180,            // 제한 시간 3분 (180초)
+      COIN_BOOST_DURATION: 10.0,  // 황금 코인 획득 시 2배 속도 지속 시간 (10초)
+      POUCH_BOOST_DURATION: 5.0,  // 황금 돈주머니 사용 시 부스트+무적 지속 시간 (5초)
+      BASE_SPEED: 12.2,           // 기본 항해 속도 (m/s)
+      VISUAL_SPEED_SCALE: 2.35,   // 3D 체감 전진 속도 배율
+      CHANNEL_HALF_WIDTH: 10.8,   // 좌우 항해 가능 폭 (-10.8 ~ +10.8)
+      MAX_HP: 5,                  // 배 최대 내구도
+      GRAVITY: -33.0,             // 점프 중력 가속도
+      JUMP_VELOCITY: 16.5,        // 점프 초기 상승 속도
+      ATTACK_COOLDOWN: 0.75,      // 공격(F) 쿨타임 (초)
+      SHIELD_DURATION: 3.0,       // 방어막(G) 지속 시간 (초)
+      SHIELD_COOLDOWN: 5.5,       // 방어막(G) 재사용 대기 시간 (초)
+      MAX_INVENTORY: 3            // 보유 가능 아이템 최대 칸 수
+    };
+
+    // 아이템 3종 정의 및 HUD용 고품질 인라인 SVG 아이콘
+    const ITEM_TYPES = {
+      pouch: {
+        id: 'pouch',
+        name: '황금주머니',
+        svgIcon: `<svg viewBox="0 0 36 36" class="w-7 h-7"><path d="M10,12 C5,18 6,31 18,32 C30,31 31,18 26,12 Z" fill="#d97706" stroke="#fef08a" stroke-width="1.6"/><rect x="11" y="9" width="14" height="4" rx="2" fill="#92400e"/><text x="18" y="26" text-anchor="middle" fill="#fef9c3" font-size="13" font-weight="900">$</text></svg>`
+      },
+      buoy: {
+        id: 'buoy',
+        name: '구명부표',
+        svgIcon: `<svg viewBox="0 0 36 36" class="w-7 h-7"><circle cx="18" cy="18" r="12" fill="none" stroke="#f97316" stroke-width="6"/><path d="M18,3 L18,9 M18,27 L18,33 M3,18 L9,18 M27,18 L33,18" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round"/></svg>`
+      },
+      decoy: {
+        id: 'decoy',
+        name: '장난감미끼',
+        svgIcon: `<svg viewBox="0 0 36 36" class="w-7 h-7"><ellipse cx="16" cy="18" rx="10" ry="6.5" fill="#f472b6" stroke="#fdf2f8" stroke-width="1.5"/><polygon points="25,18 33,11 33,25" fill="#38bdf8" stroke="#e0f2fe" stroke-width="1.4"/><circle cx="11" cy="16.5" r="2" fill="#0f172a"/></svg>`
+      }
+    };
+
+    // =========================================================================
+    // 2. Web Audio API 절차적 사운드 매니저 (외부 오디오 파일 없이 효과음 생성)
+    // =========================================================================
+    class SoundManager {
+      constructor() {
+        this.ctx = null;
+        this.muted = false;
+        this.ambientGain = null;
+        this.ambientStarted = false;
+      }
+
+      init() {
+        try {
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) this.ctx = new AudioCtx();
+          }
+          if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume();
+          }
+          if (this.ctx && !this.ambientStarted) {
+            this.startOceanAmbience();
+          }
+        } catch (e) {
+          // 오디오 초기화 불가 환경에서는 무음 처리
+        }
+      }
+
+      toggleMute() {
+        this.muted = !this.muted;
+        if (this.ambientGain && this.ctx) {
+          this.ambientGain.gain.setTargetAtTime(this.muted ? 0 : 0.036, this.ctx.currentTime, 0.1);
+        }
+        return this.muted;
+      }
+
+      // 잔잔한 밤바다 파도 배경음
+      startOceanAmbience() {
+        try {
+          const bufferSize = this.ctx.sampleRate * 3;
+          const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+          const data = buffer.getChannelData(0);
+          for (let i = 0; i < bufferSize; i++) {
+            data[i] = (Math.random() * 2 - 1) * 0.45;
+          }
+          const src = this.ctx.createBufferSource();
+          src.buffer = buffer;
+          src.loop = true;
+
+          const filter = this.ctx.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.frequency.value = 280;
+
+          const lfo = this.ctx.createOscillator();
+          const lfoGain = this.ctx.createGain();
+          lfo.frequency.value = 0.14;
+          lfoGain.gain.value = 130;
+          lfo.connect(lfoGain);
+          lfoGain.connect(filter.frequency);
+          lfo.start();
+
+          this.ambientGain = this.ctx.createGain();
+          this.ambientGain.gain.value = this.muted ? 0 : 0.036;
+
+          src.connect(filter);
+          filter.connect(this.ambientGain);
+          this.ambientGain.connect(this.ctx.destination);
+          src.start();
+          this.ambientStarted = true;
+        } catch (e) {}
+      }
+
+      playTone(f1, f2, dur, type = 'sine', vol = 0.14) {
+        if (this.muted || !this.ctx) return;
+        try {
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(f1, now);
+          osc.frequency.exponentialRampToValueAtTime(Math.max(25, f2), now + dur);
+          gain.gain.setValueAtTime(vol, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + dur);
+        } catch (e) {}
+      }
+
+      playNoise(dur, freq = 850, vol = 0.12) {
+        if (this.muted || !this.ctx) return;
+        try {
+          const now = this.ctx.currentTime;
+          const len = Math.floor(this.ctx.sampleRate * dur);
+          const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+          const data = buf.getChannelData(0);
+          for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+          const src = this.ctx.createBufferSource();
+          src.buffer = buf;
+
+          const filter = this.ctx.createBiquadFilter();
+          filter.type = 'bandpass';
+          filter.frequency.setValueAtTime(freq, now);
+
+          const gain = this.ctx.createGain();
+          gain.gain.setValueAtTime(vol, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+          src.connect(filter);
+          filter.connect(gain);
+          gain.connect(this.ctx.destination);
+          src.start(now);
+        } catch (e) {}
+      }
+
+      playJump() {
+        this.playTone(180, 560, 0.24, 'sine', 0.16);
+        this.playNoise(0.2, 1100, 0.09);
+      }
+      playSplash() {
+        this.playNoise(0.32, 620, 0.14);
+        this.playTone(150, 68, 0.2, 'triangle', 0.1);
+      }
+      playCoin() {
+        this.playTone(880, 1320, 0.12, 'sine', 0.15);
+        setTimeout(() => this.playTone(1320, 1860, 0.22, 'triangle', 0.14), 65);
+      }
+      playBoost() {
+        this.playTone(280, 1240, 0.42, 'sawtooth', 0.075);
+        this.playTone(540, 1520, 0.36, 'sine', 0.12);
+      }
+      playPickup() {
+        this.playTone(540, 820, 0.11, 'triangle', 0.14);
+        setTimeout(() => this.playTone(820, 1140, 0.15, 'sine', 0.13), 65);
+      }
+      playDrop() {
+        this.playTone(430, 175, 0.2, 'sine', 0.12);
+        this.playNoise(0.16, 680, 0.09);
+      }
+      playAttack() {
+        this.playTone(760, 210, 0.18, 'square', 0.085);
+        this.playNoise(0.12, 1900, 0.08);
+      }
+      playHitEnemy() {
+        this.playTone(290, 85, 0.22, 'sawtooth', 0.15);
+        this.playNoise(0.18, 1200, 0.13);
+      }
+      playShieldOn() {
+        this.playTone(320, 860, 0.26, 'sine', 0.14);
+        this.playTone(480, 1280, 0.22, 'triangle', 0.08);
+      }
+      playShieldBlock() {
+        this.playTone(560, 1180, 0.18, 'sine', 0.16);
+      }
+      playDamage() {
+        this.playTone(170, 50, 0.35, 'sawtooth', 0.19);
+        this.playNoise(0.28, 420, 0.16);
+      }
+      playSeaweed() {
+        this.playTone(250, 110, 0.28, 'triangle', 0.12);
+      }
+      playFirework() {
+        this.playNoise(0.5, 480 + Math.random() * 950, 0.16);
+        this.playTone(210 + Math.random() * 140, 48, 0.38, 'sine', 0.12);
+      }
+      playSink() {
+        this.playTone(240, 52, 1.0, 'sine', 0.16);
+        this.playNoise(0.85, 340, 0.15);
+        setTimeout(() => this.playTone(340, 520, 0.14, 'sine', 0.08), 350);
+        setTimeout(() => this.playTone(420, 660, 0.12, 'sine', 0.07), 620);
+      }
+    }
+
+    const sound = new SoundManager();
+
+    // =========================================================================
+    // 3. 고해상도 SVG 일러스트 -> Three.js 3D 텍스처 변환기 (외부 URL/Base64 미사용)
+    // =========================================================================
+    const SVG_TEXTURES = {};
+
+    /**
+     * 인라인 SVG 문자열을 Blob URL을 통해 고해상도 CanvasTexture로 변환합니다.
+     * 외부 이미지 URL이나 base64 문자열을 쓰지 않고 Three.js 3D 스프라이트에 선명하게 입힙니다.
+     */
+    function createSvgTexture(svgString, width = 256, height = 256, fallbackDrawFn = null) {
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+
+      // SVG 비동기 로드 완료 전에도 깜빡임이 없도록 초기 백업 그래픽 렌더링
+      if (fallbackDrawFn) {
+        fallbackDrawFn(ctx, width, height);
+      }
+
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.encoding = THREE.sRGBEncoding;
+
+      try {
+        const blob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const img = new Image();
+        img.onload = () => {
+          ctx.clearRect(0, 0, width, height);
+          ctx.drawImage(img, 0, 0, width, height);
+          texture.needsUpdate = true;
+          URL.revokeObjectURL(url);
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(url);
+        };
+        img.src = url;
+      } catch (e) {
+        // Blob 로드 실패 시 백업 캔버스 그래픽 유지
+      }
+      return texture;
+    }
+
+    // 모든 3D 오브젝트용 정교한 다층 SVG 일러스트 생성
+    function buildAllSvgTextures() {
+      // 1) 정면에서 포말을 일으키며 다가오는 3D용 고화질 SVG 상어
+      const sharkSvg = `
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+          <defs>
+            <linearGradient id="skBody" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stop-color="#64748b"/>
+              <stop offset="55%" stop-color="#2c3e55"/>
+              <stop offset="100%" stop-color="#0f172a"/>
+            </linearGradient>
+            <radialGradient id="skGlow" cx="50%" cy="62%" r="46%">
+              <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.35"/>
+              <stop offset="100%" stop-color="#0284c7" stop-opacity="0"/>
+            </radialGradient>
+          </defs>
+          <circle cx="128" cy="152" r="100" fill="url(#skGlow)"/>
+          <!-- 날카로운 등지느러미 -->
+          <path d="M128,16 C112,56 104,88 102,118 L158,118 C154,82 146,50 128,16 Z" fill="#1e293b" stroke="#94a3b8" stroke-width="3"/>
+          <!-- 좌우 가슴지느러미 -->
+          <path d="M58,148 L12,184 L68,186 Z" fill="#27364b" stroke="#64748b" stroke-width="2.5"/>
+          <path d="M198,148 L244,184 L188,186 Z" fill="#27364b" stroke="#64748b" stroke-width="2.5"/>
+          <!-- 상어 머리 & 몸통 -->
+          <path d="M44,180 C44,116 84,84 128,84 C172,84 212,116 212,180 C186,204 70,204 44,180 Z" fill="url(#skBody)" stroke="#cbd5e1" stroke-width="3"/>
+          <!-- 하얀 아랫배 -->
+          <path d="M62,182 C78,158 178,158 194,182 C170,202 86,202 62,182 Z" fill="#dbeafe"/>
+          <!-- 붉게 번뜩이는 눈 -->
+          <path d="M74,126 L98,134 L78,140 Z" fill="#0f172a"/>
+          <circle cx="84" cy="133" r="5" fill="#facc15"/>
+          <circle cx="84" cy="133" r="2.2" fill="#dc2626"/>
+          <path d="M182,126 L158,134 L178,140 Z" fill="#0f172a"/>
+          <circle cx="172" cy="133" r="5" fill="#facc15"/>
+          <circle cx="172" cy="133" r="2.2" fill="#dc2626"/>
+          <!-- 아가미 선 -->
+          <path d="M56,146 Q62,158 58,168 M64,148 Q70,158 66,168 M200,146 Q194,158 198,168 M192,148 Q186,158 190,168" stroke="#0f172a" stroke-width="3" fill="none" stroke-linecap="round"/>
+          <!-- 벌린 입과 톱니 이빨 -->
+          <path d="M78,158 Q128,136 178,158 Q166,194 128,194 Q90,194 78,158 Z" fill="#7f1d1d" stroke="#0f172a" stroke-width="3"/>
+          <!-- 윗니 -->
+          <polygon points="86,158 94,172 102,155 110,173 119,153 128,174 137,153 146,173 154,155 162,172 170,158" fill="#ffffff"/>
+          <!-- 아랫니 -->
+          <polygon points="94,185 103,174 112,188 122,175 128,189 134,175 144,188 153,174 162,185" fill="#f8fafc"/>
+          <!-- 물결 포말 파도 -->
+          <path d="M22,202 Q58,184 92,204 T164,204 T234,202 Q216,228 128,228 Q40,228 22,202 Z" fill="#bae6fd" opacity="0.88"/>
+          <path d="M40,214 Q86,198 128,214 T216,214" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round"/>
+        </svg>`;
+
+      // 2) 어두운 청록빛으로 일렁이는 바다 해초 군락 SVG
+      const seaweedSvg = `
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+          <defs>
+            <linearGradient id="sw1" x1="0%" y1="100%" x2="0%" y2="0%">
+              <stop offset="0%" stop-color="#064e3b"/>
+              <stop offset="60%" stop-color="#0d9488"/>
+              <stop offset="100%" stop-color="#5eead4"/>
+            </linearGradient>
+            <linearGradient id="sw2" x1="0%" y1="100%" x2="0%" y2="0%">
+              <stop offset="0%" stop-color="#022c22"/>
+              <stop offset="55%" stop-color="#10b981"/>
+              <stop offset="100%" stop-color="#a7f3d0"/>
+            </linearGradient>
+          </defs>
+          <!-- 수면 경고 오라 -->
+          <ellipse cx="128" cy="216" rx="92" ry="22" fill="#0d9488" opacity="0.45"/>
+          <ellipse cx="128" cy="216" rx="76" ry="15" fill="none" stroke="#5eead4" stroke-width="3" opacity="0.75"/>
+          <!-- 왼쪽 해초 줄기들 -->
+          <path d="M84,218 C52,174 96,136 58,84 C44,64 62,40 76,56 C94,78 78,128 106,168 L102,218 Z" fill="url(#sw1)" stroke="#042f2e" stroke-width="2.5"/>
+          <path d="M114,220 C88,162 126,112 96,42 C92,26 112,18 122,40 C142,88 118,144 134,220 Z" fill="url(#sw2)" stroke="#042f2e" stroke-width="2.5"/>
+          <!-- 중앙 높은 해초 -->
+          <path d="M128,222 C112,160 158,118 138,34 C136,18 156,16 164,38 C184,96 146,154 152,222 Z" fill="url(#sw1)" stroke="#042f2e" stroke-width="2.5"/>
+          <!-- 오른쪽 해초 줄기들 -->
+          <path d="M158,218 C154,166 196,132 184,74 C182,58 202,54 206,76 C214,126 184,170 176,218 Z" fill="url(#sw2)" stroke="#042f2e" stroke-width="2.5"/>
+          <path d="M58,212 C34,182 48,146 28,116 C48,114 68,146 78,212 Z" fill="url(#sw2)" opacity="0.9"/>
+          <!-- 신비로운 해초 발광 포자 -->
+          <circle cx="88" cy="86" r="5" fill="#99f6e4"/>
+          <circle cx="152" cy="64" r="6" fill="#a7f3d0"/>
+          <circle cx="192" cy="112" r="4.5" fill="#5eead4"/>
+          <circle cx="122" cy="126" r="4" fill="#ccfbf1"/>
+        </svg>`;
+
+      // 3) 빛나는 회전 광택 황금 코인($) SVG
+      const coinSvg = `
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+          <defs>
+            <radialGradient id="cnGlow" cx="50%" cy="50%" r="50%">
+              <stop offset="50%" stop-color="#fde047" stop-opacity="0.58"/>
+              <stop offset="100%" stop-color="#f59e0b" stop-opacity="0"/>
+            </radialGradient>
+            <linearGradient id="cnMetal" x1="15%" y1="10%" x2="85%" y2="90%">
+              <stop offset="0%" stop-color="#fef9c3"/>
+              <stop offset="38%" stop-color="#facc15"/>
+              <stop offset="72%" stop-color="#d97706"/>
+              <stop offset="100%" stop-color="#fef08a"/>
+            </linearGradient>
+          </defs>
+          <circle cx="128" cy="128" r="122" fill="url(#cnGlow)"/>
+          <circle cx="128" cy="128" r="88" fill="url(#cnMetal)" stroke="#92400e" stroke-width="8"/>
+          <circle cx="128" cy="128" r="72" fill="none" stroke="#fef9c3" stroke-width="5" stroke-dasharray="14 6"/>
+          <!-- 대각선 반사 광택 -->
+          <path d="M68,94 L112,50 L132,54 L72,114 Z" fill="#ffffff" opacity="0.55"/>
+          <text x="128" y="160" text-anchor="middle" fill="#fffbeb" stroke="#92400e" stroke-width="4" font-family="sans-serif" font-size="108" font-weight="900">$</text>
+          <!-- 반짝임 별 -->
+          <polygon points="196,42 201,56 215,61 201,66 196,80 191,66 177,61 191,56" fill="#ffffff"/>
+        </svg>`;
+
+      // 4) 아이템1: 황금 돈주머니 SVG
+      const pouchSvg = `
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+          <defs>
+            <radialGradient id="pcGlow" cx="50%" cy="55%" r="48%">
+              <stop offset="0%" stop-color="#fde047" stop-opacity="0.65"/>
+              <stop offset="100%" stop-color="#f59e0b" stop-opacity="0"/>
+            </radialGradient>
+            <linearGradient id="pcLeather" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#f59e0b"/>
+              <stop offset="55%" stop-color="#b45309"/>
+              <stop offset="100%" stop-color="#78350f"/>
+            </linearGradient>
+          </defs>
+          <circle cx="128" cy="134" r="112" fill="url(#pcGlow)"/>
+          <!-- 삐져나온 지폐 -->
+          <rect x="136" y="34" width="44" height="58" rx="6" fill="#4ade80" stroke="#14532d" stroke-width="4" transform="rotate(18 158 63)"/>
+          <!-- 주머니 윗부분 주름 -->
+          <path d="M96,48 L128,68 L160,48 L150,84 L106,84 Z" fill="#d97706" stroke="#451a03" stroke-width="4"/>
+          <!-- 주머니 본체 -->
+          <path d="M96,82 C44,116 44,212 128,218 C212,212 212,116 160,82 Z" fill="url(#pcLeather)" stroke="#fef08a" stroke-width="5"/>
+          <!-- 끈 -->
+          <rect x="92" y="76" width="72" height="16" rx="8" fill="#fef08a" stroke="#78350f" stroke-width="3"/>
+          <text x="128" y="176" text-anchor="middle" fill="#fef9c3" font-family="sans-serif" font-size="82" font-weight="900">$</text>
+        </svg>`;
+
+      // 5) 아이템2: 주황/흰색 구명 부표 SVG
+      const buoySvg = `
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+          <defs>
+            <radialGradient id="byGlow" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#fb7185" stop-opacity="0.55"/>
+              <stop offset="100%" stop-color="#f97316" stop-opacity="0"/>
+            </radialGradient>
+          </defs>
+          <circle cx="128" cy="128" r="115" fill="url(#byGlow)"/>
+          <!-- 외곽 로프 -->
+          <circle cx="128" cy="128" r="94" fill="none" stroke="#fef3c7" stroke-width="5" stroke-dasharray="18 12"/>
+          <!-- 주황색 튜브 본체 -->
+          <circle cx="128" cy="128" r="72" fill="none" stroke="#f97316" stroke-width="36"/>
+          <circle cx="128" cy="128" r="90" fill="none" stroke="#9a3412" stroke-width="4"/>
+          <circle cx="128" cy="128" r="54" fill="none" stroke="#9a3412" stroke-width="4"/>
+          <!-- 흰색 4방향 반사 띠 -->
+          <path d="M114,38 L142,38 L138,76 L118,76 Z" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>
+          <path d="M118,180 L138,180 L142,218 L114,218 Z" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>
+          <path d="M38,114 L76,118 L76,138 L38,142 Z" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>
+          <path d="M180,118 L218,114 L218,142 L180,138 Z" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>
+          <!-- 중앙 회복 십자 아이콘 -->
+          <path d="M128,108 V148 M108,128 H148" stroke="#4ade80" stroke-width="10" stroke-linecap="round"/>
+        </svg>`;
+
+      // 6) 아이템3: 빛나는 장난감 미끼 물고기 SVG
+      const decoySvg = `
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+          <defs>
+            <radialGradient id="dcGlow" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#f472b6" stop-opacity="0.62"/>
+              <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
+            </radialGradient>
+            <linearGradient id="dcFish" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#fbcfe8"/>
+              <stop offset="50%" stop-color="#ec4899"/>
+              <stop offset="100%" stop-color="#7c3aed"/>
+            </linearGradient>
+          </defs>
+          <circle cx="128" cy="128" r="115" fill="url(#dcGlow)"/>
+          <!-- 꼬리 -->
+          <polygon points="168,128 228,74 216,128 228,182" fill="#38bdf8" stroke="#e0f2fe" stroke-width="5" stroke-linejoin="round"/>
+          <!-- 등지느러미 -->
+          <path d="M84,84 Q122,42 156,88 Z" fill="#fde047" stroke="#854d0e" stroke-width="4"/>
+          <!-- 몸통 -->
+          <ellipse cx="114" cy="128" rx="76" ry="48" fill="url(#dcFish)" stroke="#fdf2f8" stroke-width="5"/>
+          <!-- 줄무늬 -->
+          <path d="M116,82 Q132,128 116,174 M144,88 Q156,128 144,168" fill="none" stroke="#7dd3fc" stroke-width="8" stroke-linecap="round"/>
+          <!-- 큰 장난감 눈 -->
+          <circle cx="74" cy="116" r="16" fill="#ffffff" stroke="#1e293b" stroke-width="4"/>
+          <circle cx="70" cy="116" r="8" fill="#0f172a"/>
+          <circle cx="67" cy="112" r="3" fill="#ffffff"/>
+          <!-- 반짝이 음파 링 -->
+          <circle cx="128" cy="128" r="96" fill="none" stroke="#67e8f9" stroke-width="3" stroke-dasharray="10 10"/>
+        </svg>`;
+
+      // 7) 보라·청록·민트빛 영롱한 크리스탈 암초 SVG (원본 공간 배경 분위기 반영)
+      const crystalSvg = `
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+          <defs>
+            <linearGradient id="crMain" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#67e8f9"/>
+              <stop offset="48%" stop-color="#818cf8"/>
+              <stop offset="100%" stop-color="#c084fc"/>
+            </linearGradient>
+            <linearGradient id="crSide" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stop-color="#5eead4"/>
+              <stop offset="55%" stop-color="#38bdf8"/>
+              <stop offset="100%" stop-color="#4c1d95"/>
+            </linearGradient>
+            <radialGradient id="crAura" cx="50%" cy="62%" r="48%">
+              <stop offset="0%" stop-color="#a78bfa" stop-opacity="0.5"/>
+              <stop offset="100%" stop-color="#0284c7" stop-opacity="0"/>
+            </radialGradient>
+          </defs>
+          <circle cx="128" cy="150" r="106" fill="url(#crAura)"/>
+          <!-- 왼쪽 수정 기둥 -->
+          <polygon points="74,214 52,118 82,78 106,126 102,214" fill="url(#crSide)" stroke="#e0f2fe" stroke-width="2.5"/>
+          <!-- 오른쪽 수정 기둥 -->
+          <polygon points="154,214 150,118 184,68 206,122 186,214" fill="url(#crSide)" stroke="#e0f2fe" stroke-width="2.5"/>
+          <!-- 중앙 높은 크리스탈 첨탑 -->
+          <polygon points="94,218 100,82 128,18 160,82 164,218" fill="url(#crMain)" stroke="#ffffff" stroke-width="3"/>
+          <polygon points="128,18 128,218 164,218 160,82" fill="#312e81" opacity="0.32"/>
+          <!-- 둥근 암초 받침대 -->
+          <path d="M26,226 C34,186 78,176 128,186 C178,176 222,188 232,226 Z" fill="#1e3a5f" stroke="#7dd3fc" stroke-width="2.5"/>
+          <ellipse cx="74" cy="210" rx="28" ry="14" fill="#6366f1" opacity="0.48"/>
+          <ellipse cx="182" cy="210" rx="30" ry="14" fill="#2dd4bf" opacity="0.45"/>
+        </svg>`;
+
+      // 8) 공격(F) 코인 에너지 충격파 SVG
+      const shockwaveSvg = `
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+          <defs>
+            <radialGradient id="swGlow" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#ffffff"/>
+              <stop offset="42%" stop-color="#fde047" stop-opacity="0.95"/>
+              <stop offset="76%" stop-color="#38bdf8" stop-opacity="0.65"/>
+              <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
+            </radialGradient>
+          </defs>
+          <circle cx="128" cy="128" r="120" fill="url(#swGlow)"/>
+          <circle cx="128" cy="128" r="82" fill="none" stroke="#fef08a" stroke-width="10" stroke-dasharray="28 14"/>
+          <circle cx="128" cy="128" r="52" fill="#facc15" stroke="#ffffff" stroke-width="6"/>
+          <text x="128" y="146" text-anchor="middle" fill="#78350f" font-family="sans-serif" font-size="60" font-weight="900">$</text>
+        </svg>`;
+
+      SVG_TEXTURES.shark = createSvgTexture(sharkSvg, 256, 256, (c, w, h) => {
+        c.fillStyle = '#334155'; c.beginPath(); c.arc(w / 2, h / 2, 70, 0, Math.PI * 2); c.fill();
+      });
+      SVG_TEXTURES.seaweed = createSvgTexture(seaweedSvg, 256, 256, (c, w, h) => {
+        c.fillStyle = '#10b981'; c.fillRect(w * 0.35, h * 0.2, w * 0.3, h * 0.7);
+      });
+      SVG_TEXTURES.coin = createSvgTexture(coinSvg, 256, 256, (c, w, h) => {
+        c.fillStyle = '#facc15'; c.beginPath(); c.arc(w / 2, h / 2, 75, 0, Math.PI * 2); c.fill();
+      });
+      SVG_TEXTURES.pouch = createSvgTexture(pouchSvg, 256, 256);
+      SVG_TEXTURES.buoy = createSvgTexture(buoySvg, 256, 256);
+      SVG_TEXTURES.decoy = createSvgTexture(decoySvg, 256, 256);
+      SVG_TEXTURES.crystal = createSvgTexture(crystalSvg, 256, 256);
+      SVG_TEXTURES.shockwave = createSvgTexture(shockwaveSvg, 256, 256);
+    }
+
+    // 도시 야경 빌딩 창문 텍스처 (캔버스 생성)
+    function createBuildingWindowTexture(accent = '#fde047') {
+      const c = document.createElement('canvas');
+      c.width = 128;
+      c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#0b1830';
+      ctx.fillRect(0, 0, 128, 256);
+      for (let y = 12; y < 244; y += 20) {
+        for (let x = 10; x < 118; x += 18) {
+          if (Math.random() > 0.32) {
+            ctx.fillStyle = Math.random() > 0.25 ? accent : '#7dd3fc';
+          } else {
+            ctx.fillStyle = '#142646';
+          }
+          ctx.fillRect(x, y, 10, 13);
+        }
+      }
+      return new THREE.CanvasTexture(c);
+    }
+
+    // =========================================================================
+    // 4. Three.js 1인칭 3D 씬, 바다, 크리스탈 암초, 도시 항구 구성
+    // =========================================================================
+    let scene, camera, renderer;
+    let oceanMesh, oceanBasePos;
+    let cityGroup, starField, moonGroup;
+
+    // 3D 월드 오브젝트 관리 배열
+    const crystalReefs = [];    // 좌우 장식 크리스탈 암초
+    const obstacles = [];       // { type: 'shark'|'seaweed', group, x, z, hit, speedOffset, phase }
+    const coins = [];           // { sprite, x, y, z, phase }
+    const floatingItems = [];   // { group, itemType, x, z, phase }
+    const droppedDecoys = [];   // { group, x, z, life, phase }
+    const projectiles = [];     // { group, x, y, z, vz, life }
+    const particles = [];       // 3D 파티클 (물보라, 폭죽, 타격 파편)
+
+    // 마우스 드래그 1인칭 둘러보기 오프셋
+    let isDraggingLook = false;
+    let lastMouseX = 0, lastMouseY = 0;
+    let lookYaw = 0, lookPitch = 0;
+
+    // 게임 핵심 상태 객체
+    const state = {
+      phase: 'start',          // 'start' | 'playing' | 'victory' | 'sinking' | 'gameover'
+      distance: 0,
+      timeLeft: GAME_CONFIG.TIME_LIMIT,
+      elapsedTime: 0,
+      hp: GAME_CONFIG.MAX_HP,
+      coinsCollected: 0,
+      sharksDefeated: 0,
+
+      // 1인칭 배 물리 상태
+      boatX: 0,                // 좌우 위치 (-10.8 ~ +10.8)
+      boatVx: 0,               // 좌우 조향 속도
+      boatY: 0,                // 점프 높이 (0 이상)
+      boatVy: 0,
+      isGrounded: true,
+      steerAngle: 0,           // 조타륜 회전각 (-1 ~ +1)
+      currentSpeed: GAME_CONFIG.BASE_SPEED,
+
+      // 특수 효과 및 쿨타임 상태
+      coinBoostTimer: 0,       // 코인 획득 10초 2배 속도 부스트
+      pouchBoostTimer: 0,      // 황금 돈주머니 5초 부스트 + 무적
+      invulnTimer: 0,          // 피격 후 무적 시간
+      slowTimer: 0,            // 해초 감속 남은 시간
+
+      attackCooldown: 0,       // 공격(F) 남은 쿨타임
+      shieldActiveTimer: 0,    // 방어막(G) 활성 지속 시간
+      shieldCooldown: 0,       // 방어막(G) 재사용 대기 시간
+
+      // 보유 아이템 인벤토리 (최대 3칸)
+      inventory: [],
+
+      // 스폰 타이머 & 연출 타이머
+      obstacleSpawnTimer: 1.4,
+      coinSpawnTimer: 0.9,
+      itemSpawnTimer: 4.5,
+      fireworkTimer: 0,
+      sinkingTimer: 0,
+      defeatReason: '',
+      portraitMood: 'normal',
+      portraitMoodLockTimer: 0
+    };
+
+    // 키보드 입력 상태
+    const keys = {
+      ArrowLeft: false,
+      ArrowRight: false,
+      ArrowUp: false,
+      ArrowDown: false
+    };
+
+    // Three.js 1인칭 3D 씬 초기화
+    function initThreeScene() {
+      const container = document.getElementById('game-container');
+      scene = new THREE.Scene();
+
+      // 어둡고 잔잔한 신비로운 밤바다 색상 & 지평선 안개
+      scene.background = new THREE.Color(0x040d21);
+      scene.fog = new THREE.FogExp2(0x061734, 0.0082);
+
+      // 1인칭 시점 카메라 (배 위 김정민의 눈높이 y ≈ 2.65, 정면 -Z 응시)
+      camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 320);
+      camera.position.set(0, 2.75, 0);
+      camera.lookAt(0, 2.1, -60);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      container.appendChild(renderer.domElement);
+
+      // 고해상도 SVG 텍스처 전체 빌드
+      buildAllSvgTextures();
+
+      // 달빛 & 깊은 바다 반사광 조명
+      const hemi = new THREE.HemisphereLight(0x74b5f5, 0x051126, 0.95);
+      scene.add(hemi);
+
+      const moonLight = new THREE.DirectionalLight(0xc2e2ff, 1.2);
+      moonLight.position.set(16, 45, -80);
+      scene.add(moonLight);
+
+      const mysticLight = new THREE.DirectionalLight(0x8b5cf6, 0.45);
+      mysticLight.position.set(-30, 14, -40);
+      scene.add(mysticLight);
+
+      // 밤하늘 별 & 보름달
+      createNightSky();
+
+      // 1인칭 정면으로 끝없이 펼쳐지는 3D 출렁이는 바다
+      createOcean();
+
+      // 좌우 해상에 떠 있는 보라·청록빛 크리스탈 암초 (3D 결정체 + SVG 텍스처 융합)
+      createCrystalReefs();
+
+      // 수평선 너머 다가오는 3D 도시 스카이라인 & 결승 항구 부두
+      createCityHorizon();
+
+      // 마우스 드래그 1인칭 살짝 둘러보기 + 리사이즈 대응
+      setupMouseLook();
+      window.addEventListener('resize', onWindowResize);
+    }
+
+    // 별이 빛나는 어두운 푸른 밤하늘과 달무리
+    function createNightSky() {
+      const starGeo = new THREE.BufferGeometry();
+      const count = 650;
+      const positions = new Float32Array(count * 3);
+      for (let i = 0; i < count; i++) {
+        positions[i * 3] = (Math.random() - 0.5) * 300;
+        positions[i * 3 + 1] = 14 + Math.random() * 95;
+        positions[i * 3 + 2] = -60 - Math.random() * 210;
+      }
+      starGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      const starMat = new THREE.PointsMaterial({
+        color: 0xdbeafe,
+        size: 0.7,
+        transparent: true,
+        opacity: 0.9
+      });
+      starField = new THREE.Points(starGeo, starMat);
+      scene.add(starField);
+
+      // 보름달과 신비로운 달무리
+      moonGroup = new THREE.Group();
+      const moon = new THREE.Mesh(
+        new THREE.SphereGeometry(8.5, 24, 24),
+        new THREE.MeshBasicMaterial({ color: 0xeff6ff })
+      );
+      moonGroup.add(moon);
+
+      const halo = new THREE.Mesh(
+        new THREE.SphereGeometry(14.5, 24, 24),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.14 })
+      );
+      moonGroup.add(halo);
+      moonGroup.position.set(-28, 48, -210);
+      scene.add(moonGroup);
+    }
+
+    // 3D 출렁이는 바다 메시 (정면 -Z로 길게 뻗어 1인칭 원근감 극대화)
+    function createOcean() {
+      const geo = new THREE.PlaneGeometry(170, 270, 56, 76);
+      geo.rotateX(-Math.PI / 2);
+
+      oceanBasePos = new Float32Array(geo.attributes.position.array.length);
+      oceanBasePos.set(geo.attributes.position.array);
+
+      const mat = new THREE.MeshPhongMaterial({
+        color: 0x092b4f,
+        emissive: 0x03132b,
+        specular: 0x67e8f9,
+        shininess: 68,
+        flatShading: true,
+        transparent: true,
+        opacity: 0.96
+      });
+
+      oceanMesh = new THREE.Mesh(geo, mat);
+      oceanMesh.position.set(0, -0.2, -115);
+      scene.add(oceanMesh);
+
+      // 항해 가능 수로 경계를 은은하게 알려주는 좌우 바다 달빛 가이드 라인
+      [-11.8, 11.8].forEach((xPos) => {
+        const lineGeo = new THREE.PlaneGeometry(0.28, 220);
+        lineGeo.rotateX(-Math.PI / 2);
+        const line = new THREE.Mesh(
+          lineGeo,
+          new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.16 })
+        );
+        line.position.set(xPos, 0.02, -100);
+        scene.add(line);
+      });
+    }
+
+    // 파도 높이 함수
+    function getWaveHeight(x, z, t) {
+      return (
+        Math.sin(z * 0.14 + t * 2.4) * 0.34 +
+        Math.cos(x * 0.22 + t * 1.7) * 0.22 +
+        Math.sin((x - z) * 0.11 + t * 1.3) * 0.16
+      );
+    }
+
+    // 좌우 해상에 배치되는 신비로운 보라/청록 크리스탈 암초 (3D 결정 기둥 + SVG 일러스트 융합)
+    function createCrystalFormation() {
+      const group = new THREE.Group();
+
+      // 1) 고해상도 크리스탈 SVG 스프라이트 (원본 이미지의 영롱한 파스텔 보라·민트 질감)
+      const spMat = new THREE.SpriteMaterial({
+        map: SVG_TEXTURES.crystal,
+        transparent: true,
+        fog: true
+      });
+      const sp = new THREE.Sprite(spMat);
+      const s = 6.5 + Math.random() * 5.0;
+      sp.scale.set(s, s, 1);
+      sp.position.y = s * 0.34;
+      group.add(sp);
+
+      // 2) 입체감을 더하는 실제 3D 크리스탈 기둥 2~3개
+      const colors = [0x8b5cf6, 0x38bdf8, 0x2dd4bf, 0xc084fc];
+      for (let i = 0; i < 3; i++) {
+        const h = 2.8 + Math.random() * 4.5;
+        const col = colors[Math.floor(Math.random() * colors.length)];
+        const cone = new THREE.Mesh(
+          new THREE.ConeGeometry(0.55 + Math.random() * 0.5, h, 6),
+          new THREE.MeshPhongMaterial({
+            color: col,
+            emissive: col,
+            emissiveIntensity: 0.32,
+            shininess: 95,
+            flatShading: true,
+            transparent: true,
+            opacity: 0.78
+          })
+        );
+        cone.position.set((Math.random() - 0.5) * 3.2, h * 0.42, (Math.random() - 0.5) * 2.2);
+        cone.rotation.z = (Math.random() - 0.5) * 0.3;
+        group.add(cone);
+      }
+      return group;
+    }
+
+    function createCrystalReefs() {
+      for (let i = 0; i < 28; i++) {
+        const side = i % 2 === 0 ? -1 : 1;
+        const formation = createCrystalFormation();
+        const x = side * (16 + Math.random() * 34);
+        const z = -10 - Math.random() * 210;
+        formation.position.set(x, -0.35, z);
+        scene.add(formation);
+        crystalReefs.push({
+          group: formation,
+          side,
+          bobPhase: Math.random() * Math.PI * 2
+        });
+      }
+    }
+
+    // 수평선 너머 빛나는 3D 도시 스카이라인 & 결승 항구 부두
+    function createCityHorizon() {
+      cityGroup = new THREE.Group();
+
+      // 항구 부두 데크
+      const pier = new THREE.Mesh(
+        new THREE.BoxGeometry(58, 2.4, 24),
+        new THREE.MeshPhongMaterial({ color: 0x1e293b, specular: 0x64748b })
+      );
+      pier.position.set(0, 0.7, -12);
+      cityGroup.add(pier);
+
+      // 황금 항구 입구 라인 & 환영 아치
+      const trim = new THREE.Mesh(
+        new THREE.BoxGeometry(58.4, 0.45, 0.9),
+        new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+      );
+      trim.position.set(0, 2.0, 0);
+      cityGroup.add(trim);
+
+      // 항구 좌우 등대 기둥
+      [-15, 15].forEach((xOff) => {
+        const tower = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.6, 1.0, 11, 10),
+          new THREE.MeshPhongMaterial({ color: 0xe2e8f0 })
+        );
+        tower.position.set(xOff, 6.8, -1.5);
+        cityGroup.add(tower);
+
+        const lantern = new THREE.Mesh(
+          new THREE.SphereGeometry(1.15, 14, 14),
+          new THREE.MeshBasicMaterial({ color: 0xfef08a })
+        );
+        lantern.position.set(xOff, 12.8, -1.5);
+        cityGroup.add(lantern);
+      });
+
+      // 다채로운 야경 빌딩 스카이라인
+      const accents = ['#fde047', '#38bdf8', '#f472b6', '#fb923c', '#a78bfa'];
+      for (let i = 0; i < 22; i++) {
+        const w = 3.8 + Math.random() * 4.5;
+        const h = 11 + Math.random() * 28;
+        const d = 4 + Math.random() * 4;
+        const winTex = createBuildingWindowTexture(accents[i % accents.length]);
+        const mat = new THREE.MeshPhongMaterial({
+          map: winTex,
+          emissive: 0x1e293b,
+          emissiveMap: winTex,
+          emissiveIntensity: 0.9
+        });
+        const bldg = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+        bldg.position.set(
+          -44 + i * 4.2 + (Math.random() - 0.5) * 2.2,
+          h / 2 + 1.5,
+          -16 - Math.random() * 22
+        );
+        cityGroup.add(bldg);
+
+        if (h > 22) {
+          const beacon = new THREE.Mesh(
+            new THREE.SphereGeometry(0.42, 8, 8),
+            new THREE.MeshBasicMaterial({ color: 0xff4040 })
+          );
+          beacon.position.set(bldg.position.x, h + 2.2, bldg.position.z);
+          cityGroup.add(beacon);
+        }
+      }
+
+      // 항구 따뜻한 황금 조명
+      const cityLight = new THREE.PointLight(0xfde047, 3.0, 85);
+      cityLight.position.set(0, 14, 6);
+      cityGroup.add(cityLight);
+
+      cityGroup.position.set(0, 0, -210);
+      scene.add(cityGroup);
+    }
+
+    // =========================================================================
+    // 5. 3D SVG 스프라이트 기반 장애물(상어, 해초), 코인, 아이템 스폰
+    // =========================================================================
+    function spawnObstacle() {
+      const isShark = Math.random() < 0.58;
+      const group = new THREE.Group();
+
+      // 고해상도 SVG 텍스처 스프라이트
+      const spMat = new THREE.SpriteMaterial({
+        map: isShark ? SVG_TEXTURES.shark : SVG_TEXTURES.seaweed,
+        transparent: true,
+        fog: true
+      });
+      const sp = new THREE.Sprite(spMat);
+      const scaleW = isShark ? 4.4 : 4.2;
+      const scaleH = isShark ? 4.2 : 4.6;
+      sp.scale.set(scaleW, scaleH, 1);
+      sp.position.y = isShark ? 1.55 : 1.7;
+      group.add(sp);
+
+      // 수면 아래 그림자/파동 링 (1인칭 거리감 파악을 돕는 핵심 장치!)
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(1.15, 1.65, 22),
+        new THREE.MeshBasicMaterial({
+          color: isShark ? 0xf87171 : 0x34d399,
+          transparent: true,
+          opacity: 0.45,
+          side: THREE.DoubleSide
+        })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.08;
+      group.add(ring);
+
+      // 플레이어 정면 근처 또는 랜덤 X 위치에 생성 (긴장감 있는 배치)
+      const aimNearPlayer = Math.random() < 0.42;
+      const x = aimNearPlayer
+        ? THREE.MathUtils.clamp(state.boatX + (Math.random() - 0.5) * 6.5, -9.8, 9.8)
+        : (Math.random() - 0.5) * 19.5;
+      const z = -125 - Math.random() * 20;
+
+      group.position.set(x, 0, z);
+      scene.add(group);
+
+      obstacles.push({
+        type: isShark ? 'shark' : 'seaweed',
+        group,
+        sprite: sp,
+        x,
+        z,
+        hit: false,
+        speedOffset: isShark ? (5.5 + Math.random() * 5.0) : 0,
+        swayAmp: isShark ? (Math.random() < 0.45 ? 1.8 : 0.4) : 0,
+        phase: Math.random() * Math.PI * 2
+      });
+
+      // 점프로 뛰어넘으며 코인을 획득하도록 장애물 바로 위 공중에 보너스 코인 배치 확률!
+      if (Math.random() < 0.48) {
+        spawnCoinAt(x, 3.85, z);
+      }
+    }
+
+    function spawnCoinAt(x, y, z) {
+      const mat = new THREE.SpriteMaterial({
+        map: SVG_TEXTURES.coin,
+        transparent: true,
+        fog: true
+      });
+      const sp = new THREE.Sprite(mat);
+      sp.scale.set(2.55, 2.55, 1);
+      sp.position.set(x, y, z);
+      scene.add(sp);
+      coins.push({
+        sprite: sp,
+        x,
+        baseY: y,
+        z,
+        phase: Math.random() * Math.PI * 2
+      });
+    }
+
+    function spawnCoin() {
+      const x = (Math.random() - 0.5) * 18.5;
+      const high = Math.random() < 0.32;
+      const y = high ? 3.7 : 1.75;
+      spawnCoinAt(x, y, -122 - Math.random() * 18);
+    }
+
+    function spawnFloatingItem() {
+      // 체력이 낮을 때는 구명 부표 등장 확률 상향
+      let itemType = 'decoy';
+      const r = Math.random();
+      if (state.hp <= 2 && r < 0.48) {
+        itemType = 'buoy';
+      } else if (r < 0.36) {
+        itemType = 'pouch';
+      } else if (r < 0.68) {
+        itemType = 'decoy';
+      } else {
+        itemType = 'buoy';
+      }
+
+      const group = new THREE.Group();
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: SVG_TEXTURES[itemType],
+        transparent: true,
+        fog: true
+      }));
+      sp.scale.set(2.85, 2.85, 1);
+      sp.position.y = 1.65;
+      group.add(sp);
+
+      // 멀리서도 한눈에 보이는 수면 빛 고리
+      const beacon = new THREE.Mesh(
+        new THREE.RingGeometry(1.25, 1.85, 24),
+        new THREE.MeshBasicMaterial({
+          color: itemType === 'pouch' ? 0xfde047 : itemType === 'buoy' ? 0xfb7185 : 0x67e8f9,
+          transparent: true,
+          opacity: 0.72,
+          side: THREE.DoubleSide
+        })
+      );
+      beacon.rotation.x = -Math.PI / 2;
+      beacon.position.y = 0.1;
+      group.add(beacon);
+
+      const x = (Math.random() - 0.5) * 16.5;
+      const z = -124;
+      group.position.set(x, 0, z);
+      scene.add(group);
+
+      floatingItems.push({
+        group,
+        itemType,
+        x,
+        z,
+        phase: Math.random() * Math.PI * 2
+      });
+    }
+
+    // =========================================================================
+    // 6. 3D 파티클 + SVG 폭죽/기포 이펙트
+    // =========================================================================
+    function spawnParticleBurst(x, y, z, colorHex, count = 14, speed = 7, gravity = -15, size = 0.2, life = 0.8) {
+      const geo = new THREE.SphereGeometry(size, 6, 6);
+      for (let i = 0; i < count; i++) {
+        const mat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.95 });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.set(x, y, z);
+        scene.add(mesh);
+
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.random() * Math.PI;
+        const spd = speed * (0.45 + Math.random() * 0.75);
+        particles.push({
+          mesh,
+          vx: Math.sin(phi) * Math.cos(theta) * spd,
+          vy: Math.abs(Math.cos(phi)) * spd + 1.8,
+          vz: Math.sin(phi) * Math.sin(theta) * spd,
+          gravity,
+          life,
+          maxLife: life
+        });
+      }
+    }
+
+    // 승리 시 3D 밤하늘 폭죽 + 화면 SVG 다색 폭죽 동시 발사!
+    function launchCelebrationFirework() {
+      const palette = [
+        { hex: 0xfef08a, css: '#fef08a' },
+        { hex: 0x38bdf8, css: '#38bdf8' },
+        { hex: 0xf472b6, css: '#f472b6' },
+        { hex: 0x4ade80, css: '#4ade80' },
+        { hex: 0xc084fc, css: '#c084fc' },
+        { hex: 0xfb923c, css: '#fb923c' }
+      ];
+      const pick = palette[Math.floor(Math.random() * palette.length)];
+      sound.playFirework();
+
+      // 1) Three.js 3D 밤하늘 폭죽
+      const fx = (Math.random() - 0.5) * 34;
+      const fy = 12 + Math.random() * 14;
+      const fz = -38 - Math.random() * 24;
+      const geo = new THREE.SphereGeometry(0.28, 6, 6);
+      for (let i = 0; i < 34; i++) {
+        const p = new THREE.Mesh(
+          geo,
+          new THREE.MeshBasicMaterial({ color: i % 4 === 0 ? 0xffffff : pick.hex, transparent: true, opacity: 1 })
+        );
+        p.position.set(fx, fy, fz);
+        scene.add(p);
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.acos(2 * Math.random() - 1);
+        const spd = 6 + Math.random() * 8;
+        particles.push({
+          mesh: p,
+          vx: Math.sin(phi) * Math.cos(theta) * spd,
+          vy: Math.cos(phi) * spd,
+          vz: Math.sin(phi) * Math.sin(theta) * spd,
+          gravity: -4.5,
+          life: 1.4,
+          maxLife: 1.4
+        });
+      }
+
+      // 2) 선명한 SVG 다색 폭죽 스타버스트
+      const layer = document.getElementById('svg-fireworks-layer');
+      const wrap = document.createElement('div');
+      wrap.className = 'svg-firework-burst';
+      wrap.style.left = `${14 + Math.random() * 72}%`;
+      wrap.style.top = `${12 + Math.random() * 44}%`;
+      const size = 140 + Math.random() * 110;
+      wrap.innerHTML = `
+        <svg width="${size}" height="${size}" viewBox="0 0 160 160">
+          <g stroke="${pick.css}" stroke-width="3.5" stroke-linecap="round">
+            <line x1="80" y1="80" x2="80" y2="12"/>
+            <line x1="80" y1="80" x2="128" y2="32"/>
+            <line x1="80" y1="80" x2="148" y2="80"/>
+            <line x1="80" y1="80" x2="128" y2="128"/>
+            <line x1="80" y1="80" x2="80" y2="148"/>
+            <line x1="80" y1="80" x2="32" y2="128"/>
+            <line x1="80" y1="80" x2="12" y2="80"/>
+            <line x1="80" y1="80" x2="32" y2="32"/>
+          </g>
+          <g stroke="#ffffff" stroke-width="2" stroke-dasharray="6 8" stroke-linecap="round">
+            <line x1="80" y1="80" x2="106" y2="18"/>
+            <line x1="80" y1="80" x2="142" y2="54"/>
+            <line x1="80" y1="80" x2="142" y2="106"/>
+            <line x1="80" y1="80" x2="106" y2="142"/>
+            <line x1="80" y1="80" x2="54" y2="142"/>
+            <line x1="80" y1="80" x2="18" y2="106"/>
+            <line x1="80" y1="80" x2="18" y2="54"/>
+            <line x1="80" y1="80" x2="54" y2="18"/>
+          </g>
+          <circle cx="80" cy="80" r="10" fill="#ffffff"/>
+          <circle cx="80" cy="12" r="4" fill="#ffffff"/>
+          <circle cx="148" cy="80" r="4" fill="#ffffff"/>
+          <circle cx="80" cy="148" r="4" fill="#ffffff"/>
+          <circle cx="12" cy="80" r="4" fill="#ffffff"/>
+        </svg>`;
+      layer.appendChild(wrap);
+      setTimeout(() => wrap.remove(), 1300);
+    }
+
+    // 심해 침몰 시 올라오는 SVG 기포 생성
+    function populateUnderwaterBubbles() {
+      const container = document.getElementById('underwater-overlay');
+      container.innerHTML = '';
+      for (let i = 0; i < 24; i++) {
+        const size = 18 + Math.random() * 44;
+        const div = document.createElement('div');
+        div.className = 'svg-bubble';
+        div.style.left = `${Math.random() * 96}%`;
+        div.style.animationDuration = `${2.4 + Math.random() * 3.0}s`;
+        div.style.animationDelay = `${Math.random() * 1.6}s`;
+        div.innerHTML = `
+          <svg width="${size}" height="${size}" viewBox="0 0 40 40">
+            <circle cx="20" cy="20" r="17" fill="rgba(186,230,253,0.18)" stroke="rgba(186,230,253,0.75)" stroke-width="2"/>
+            <ellipse cx="14" cy="13" rx="4.5" ry="2.5" fill="#ffffff" opacity="0.75" transform="rotate(-30 14 13)"/>
+          </svg>`;
+        container.appendChild(div);
+      }
+    }
+
+    // =========================================================================
+    // 7. 김정민 실시간 SVG 표정 제어 시스템
+    // =========================================================================
+    function setPortraitMood(mood, lockSeconds = 0) {
+      if (lockSeconds > 0) {
+        state.portraitMoodLockTimer = Math.max(state.portraitMoodLockTimer, lockSeconds);
+      }
+      if (state.portraitMood === mood) return;
+      state.portraitMood = mood;
+
+      const bg = document.getElementById('p-bg');
+      const aura = document.getElementById('p-boost-aura');
+      const eyesOpen = document.getElementById('p-eyes-open');
+      const eyesStar = document.getElementById('p-eyes-star');
+      const eyesHurt = document.getElementById('p-eyes-hurt');
+      const eyesHappy = document.getElementById('p-eyes-happy');
+      const mouthSmirk = document.getElementById('p-mouth-smirk');
+      const mouthCheer = document.getElementById('p-mouth-cheer');
+      const mouthHurt = document.getElementById('p-mouth-hurt');
+      const shieldTint = document.getElementById('p-shield-tint');
+      const frame = document.getElementById('portrait-frame');
+      const tag = document.getElementById('portrait-mood-tag');
+
+      // 기본값 리셋
+      bg.setAttribute('fill', 'url(#pBgNormal)');
+      aura.setAttribute('opacity', '0');
+      eyesOpen.setAttribute('opacity', '1');
+      eyesStar.setAttribute('opacity', '0');
+      eyesHurt.setAttribute('opacity', '0');
+      eyesHappy.setAttribute('opacity', '0');
+      mouthSmirk.setAttribute('opacity', '1');
+      mouthCheer.setAttribute('opacity', '0');
+      mouthHurt.setAttribute('opacity', '0');
+      shieldTint.setAttribute('opacity', '0');
+      frame.classList.remove('portrait-excited', 'portrait-hurt');
+
+      if (mood === 'boost') {
+        bg.setAttribute('fill', 'url(#pBgBoost)');
+        aura.setAttribute('opacity', '1');
+        eyesStar.setAttribute('opacity', '1');
+        mouthSmirk.setAttribute('opacity', '0');
+        mouthCheer.setAttribute('opacity', '1');
+        frame.classList.add('portrait-excited');
+        tag.textContent = '2배 가속!';
+      } else if (mood === 'jump') {
+        mouthSmirk.setAttribute('opacity', '0');
+        mouthCheer.setAttribute('opacity', '1');
+        tag.textContent = '점프!';
+      } else if (mood === 'attack') {
+        aura.setAttribute('opacity', '0.65');
+        tag.textContent = '충격파 발사!';
+      } else if (mood === 'defend') {
+        shieldTint.setAttribute('opacity', '0.25');
+        tag.textContent = '방어막 전개!';
+      } else if (mood === 'hurt') {
+        eyesOpen.setAttribute('opacity', '0');
+        eyesHurt.setAttribute('opacity', '1');
+        mouthSmirk.setAttribute('opacity', '0');
+        mouthHurt.setAttribute('opacity', '1');
+        frame.classList.add('portrait-hurt');
+        tag.textContent = '충돌 주의!';
+      } else if (mood === 'sink') {
+        eyesOpen.setAttribute('opacity', '0');
+        eyesHurt.setAttribute('opacity', '1');
+        mouthSmirk.setAttribute('opacity', '0');
+        mouthHurt.setAttribute('opacity', '1');
+        shieldTint.setAttribute('opacity', '0.45');
+        tag.textContent = '침몰 중...';
+      } else if (mood === 'victory') {
+        bg.setAttribute('fill', 'url(#pBgBoost)');
+        aura.setAttribute('opacity', '1');
+        eyesOpen.setAttribute('opacity', '0');
+        eyesHappy.setAttribute('opacity', '1');
+        mouthSmirk.setAttribute('opacity', '0');
+        mouthCheer.setAttribute('opacity', '1');
+        frame.classList.add('portrait-excited');
+        tag.textContent = '탈출 성공!';
+      } else {
+        tag.textContent = '항해 중';
+      }
+    }
+
+    // =========================================================================
+    // 8. 플레이어 7가지 키보드 액션 (방향키, Space, Z, X, C, F, G)
+    // =========================================================================
+
+    // [Space] 1인칭 배 점프
+    function triggerJump() {
+      if (state.phase !== 'playing' || !state.isGrounded) return;
+      state.isGrounded = false;
+      state.boatVy = GAME_CONFIG.JUMP_VELOCITY;
+      sound.playJump();
+      setPortraitMood('jump', 0.45);
+      spawnParticleBurst(state.boatX, 0.3, -3.5, 0xbae6fd, 12, 6, -16, 0.16, 0.55);
+    }
+
+    // 착수 물보라 SVG 오버레이 표시
+    function triggerSplashOverlay() {
+      const el = document.getElementById('splash-svg-overlay');
+      el.classList.add('show');
+      setTimeout(() => el.classList.remove('show'), 260);
+    }
+
+    // [Z] 전방 근접 범위의 바다 위 아이템 줍기 (가까운 코인 자석 줍기도 보조 지원)
+    function triggerPickupItem() {
+      if (state.phase !== 'playing') return;
+
+      let bestIdx = -1;
+      let bestDist = 24.0;
+      for (let i = 0; i < floatingItems.length; i++) {
+        const it = floatingItems[i];
+        if (it.z > 2.5 || it.z < -26) continue;
+        const d = Math.hypot((it.x - state.boatX) * 1.4, it.z);
+        if (d < bestDist) {
+          bestDist = d;
+          bestIdx = i;
+        }
+      }
+
+      if (bestIdx !== -1) {
+        if (state.inventory.length >= GAME_CONFIG.MAX_INVENTORY) {
+          showToast('아이템 슬롯이 가득 찼습니다! (X: 사용 / C: 놓기)', 'text-amber-300');
+          return;
+        }
+        const picked = floatingItems.splice(bestIdx, 1)[0];
+        scene.remove(picked.group);
+        state.inventory.push(picked.itemType);
+        sound.playPickup();
+        const info = ITEM_TYPES[picked.itemType];
+        spawnParticleBurst(picked.x, 1.8, picked.z, 0xfde047, 14, 5, -8, 0.16, 0.6);
+        showToast(`${info.name} 획득! (X: 사용 / C: 바다에 놓기)`, 'text-cyan-200');
+        updateInventoryUI();
+        return;
+      }
+
+      // 근처에 아이템이 없을 때 전방 가까운 코인을 Z로 끌어오기
+      for (let i = coins.length - 1; i >= 0; i--) {
+        const c = coins[i];
+        if (c.z > -16 && c.z < 2 && Math.abs(c.x - state.boatX) < 5.5) {
+          collectCoin(i);
+          return;
+        }
+      }
+
+      showToast('전방에 주울 수 있는 아이템이 없습니다', 'text-sky-300');
+    }
+
+    // [X] 보유 아이템 사용 (황금 돈주머니: 5초 부스트+무적 / 구명 부표: 내구도 회복 / 장난감 미끼: 전방 상어 일제 퇴치)
+    function triggerUseItem() {
+      if (state.phase !== 'playing') return;
+      if (state.inventory.length === 0) {
+        showToast('사용할 아이템이 없습니다 (Z키로 바다 위 아이템을 주우세요)', 'text-slate-300');
+        return;
+      }
+
+      const itemType = state.inventory.shift();
+      updateInventoryUI();
+
+      if (itemType === 'pouch') {
+        // 황금 돈주머니: 5초 부스트 + 무적!
+        state.pouchBoostTimer = GAME_CONFIG.POUCH_BOOST_DURATION;
+        state.invulnTimer = Math.max(state.invulnTimer, GAME_CONFIG.POUCH_BOOST_DURATION);
+        state.slowTimer = 0;
+        sound.playBoost();
+        applyBoostVisuals(true);
+        setPortraitMood('boost', 1.2);
+        showToast('황금 주머니 사용! 5초간 초고속 부스트 + 무적!', 'text-yellow-300');
+      } else if (itemType === 'buoy') {
+        // 구명 부표: 배 내구도 +1 회복
+        state.hp = Math.min(GAME_CONFIG.MAX_HP, state.hp + 1);
+        state.slowTimer = 0;
+        sound.playPickup();
+        setPortraitMood('victory', 0.8);
+        showToast('구명 부표 사용! 배 내구도 +1 회복!', 'text-emerald-300');
+        updateHUD();
+      } else if (itemType === 'decoy') {
+        // 장난감 미끼 (X 사용): 전방 시야의 모든 상어 일제 퇴치!
+        let cleared = 0;
+        for (let i = obstacles.length - 1; i >= 0; i--) {
+          const ob = obstacles[i];
+          if (ob.type === 'shark' && ob.z < 4 && ob.z > -115) {
+            spawnParticleBurst(ob.x, 1.8, ob.z, 0xf472b6, 20, 8, -10, 0.22, 0.8);
+            scene.remove(ob.group);
+            obstacles.splice(i, 1);
+            state.sharksDefeated += 1;
+            cleared++;
+          }
+        }
+        sound.playHitEnemy();
+        setPortraitMood('attack', 0.8);
+        showToast(
+          cleared > 0
+            ? `장난감 미끼 발동! 전방 상어 ${cleared}마리 일제 퇴치!`
+            : '장난감 미끼 음파 발동! 전방 상어를 쫓아냈습니다!',
+          'text-pink-300'
+        );
+        updateHUD();
+      }
+    }
+
+    // [C] 보유 아이템을 바다에 놓기 (전방 해상에 투하하여 다가오는 상어를 유인·제거하는 함정)
+    function triggerDropItem() {
+      if (state.phase !== 'playing') return;
+      if (state.inventory.length === 0) {
+        showToast('바다에 놓을 아이템이 없습니다', 'text-slate-300');
+        return;
+      }
+
+      const itemType = state.inventory.shift();
+      const info = ITEM_TYPES[itemType];
+      updateInventoryUI();
+
+      // 전방 해상에 투하되는 미끼/함정 오브젝트 생성
+      const group = new THREE.Group();
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: SVG_TEXTURES[itemType],
+        transparent: true,
+        fog: true
+      }));
+      sp.scale.set(2.5, 2.5, 1);
+      sp.position.y = 1.4;
+      group.add(sp);
+
+      const trapRing = new THREE.Mesh(
+        new THREE.RingGeometry(1.4, 2.1, 24),
+        new THREE.MeshBasicMaterial({ color: 0xf472b6, transparent: true, opacity: 0.75, side: THREE.DoubleSide })
+      );
+      trapRing.rotation.x = -Math.PI / 2;
+      trapRing.position.y = 0.12;
+      group.add(trapRing);
+
+      const dropX = state.boatX;
+      const dropZ = -18.0; // 배 전방 해상에 놓아 다가오는 상어를 요격!
+      group.position.set(dropX, 0, dropZ);
+      scene.add(group);
+
+      droppedDecoys.push({
+        group,
+        x: dropX,
+        z: dropZ,
+        life: 7.5,
+        phase: Math.random() * Math.PI * 2
+      });
+
+      sound.playDrop();
+      spawnParticleBurst(dropX, 0.5, dropZ, 0x67e8f9, 14, 5, -14, 0.16, 0.6);
+      showToast(`${info.name}을(를) 전방 바다에 놓았습니다! 상어를 유인합니다!`, 'text-sky-200');
+    }
+
+    // [F] 공격 (전방으로 황금 코인 에너지 충격파 발사 -> 상어 격퇴 & 해초 절단)
+    function triggerAttack() {
+      if (state.phase !== 'playing' || state.attackCooldown > 0) return;
+      state.attackCooldown = GAME_CONFIG.ATTACK_COOLDOWN;
+      sound.playAttack();
+      setPortraitMood('attack', 0.45);
+
+      // 1인칭 SVG 발사 섬광 애니메이션
+      const flashEl = document.getElementById('attack-flash-svg');
+      flashEl.classList.add('fire');
+      setTimeout(() => flashEl.classList.remove('fire'), 130);
+
+      // 3D 황금 코인 충격파 오브젝트 (SVG 스프라이트 + 3D 에너지 토러스)
+      const group = new THREE.Group();
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: SVG_TEXTURES.shockwave,
+        transparent: true,
+        blending: THREE.AdditiveBlending
+      }));
+      sp.scale.set(3.2, 3.2, 1);
+      group.add(sp);
+
+      const torus = new THREE.Mesh(
+        new THREE.TorusGeometry(1.15, 0.12, 8, 22),
+        new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.85 })
+      );
+      group.add(torus);
+
+      group.position.set(state.boatX, state.boatY + 1.8, -3.2);
+      scene.add(group);
+
+      projectiles.push({
+        group,
+        x: state.boatX,
+        y: state.boatY + 1.8,
+        z: -3.2,
+        vz: -96.0,
+        life: 1.45
+      });
+    }
+
+    // [G] 방어 (1인칭 육각형 에너지 방어막 전개 -> 지속시간 및 쿨타임 관리)
+    function triggerShield() {
+      if (state.phase !== 'playing') return;
+      if (state.shieldActiveTimer > 0) return;
+      if (state.shieldCooldown > 0) {
+        showToast(`방어막 충전 중 (${state.shieldCooldown.toFixed(1)}초 남음)`, 'text-cyan-300');
+        return;
+      }
+
+      state.shieldActiveTimer = GAME_CONFIG.SHIELD_DURATION;
+      state.shieldCooldown = GAME_CONFIG.SHIELD_COOLDOWN;
+      sound.playShieldOn();
+      document.getElementById('shield-svg-overlay').classList.add('active');
+      setPortraitMood('defend', 0.8);
+      showToast('푸른 육각 에너지 방어막 전개! (3초간 피해 차단)', 'text-cyan-200');
+    }
+
+    // 황금 코인 획득 -> 10초 동안 2배 속도 부스트 발동 (중첩 시 10초 리셋)
+    function collectCoin(index) {
+      const c = coins.splice(index, 1)[0];
+      if (!c) return;
+      scene.remove(c.sprite);
+
+      const wasBoosted = state.coinBoostTimer > 0;
+      state.coinsCollected += 1;
+      state.coinBoostTimer = GAME_CONFIG.COIN_BOOST_DURATION; // 정확히 10초 리셋!
+      state.slowTimer = 0;
+
+      sound.playCoin();
+      sound.playBoost();
+      applyBoostVisuals(true);
+      setPortraitMood('boost', 1.0);
+      spawnParticleBurst(c.x, c.baseY, c.z, 0xfde047, 16, 7, -10, 0.18, 0.7);
+      showToast(
+        wasBoosted ? '코인 추가 획득! 2배 속도 10.0초 리셋!' : '코인 획득! 10초 동안 배 속도가 2배 빨라집니다!',
+        'text-yellow-300'
+      );
+      updateHUD();
+    }
+
+    function applyBoostVisuals(active) {
+      const boostOverlay = document.getElementById('boost-svg-overlay');
+      const boostPanel = document.getElementById('boost-panel');
+      if (active) {
+        boostOverlay.classList.add('active');
+        boostPanel.classList.remove('hidden');
+      } else {
+        boostOverlay.classList.remove('active');
+        boostPanel.classList.add('hidden');
+      }
+    }
+
+    // =========================================================================
+    // 9. 매 프레임 1인칭 3D 물리, SVG 콕핏 연동, 충돌 판정 업데이트
+    // =========================================================================
+    const clock = new THREE.Clock();
+
+    function updateGame(dt) {
+      const t = clock.elapsedTime;
+
+      // 1) 3D 밤바다 파도 정점 실시간 출렁임
+      const posAttr = oceanMesh.geometry.attributes.position;
+      const arr = posAttr.array;
+      const scrollOffset = state.distance * 0.45;
+      for (let i = 0; i < arr.length; i += 3) {
+        const bx = oceanBasePos[i];
+        const bz = oceanBasePos[i + 2];
+        arr[i + 1] = getWaveHeight(bx, bz - scrollOffset, t);
+      }
+      posAttr.needsUpdate = true;
+
+      // 2) 3D 파티클 물리 갱신 (항상 실행)
+      updateParticles(dt);
+
+      // 시작 화면 대기 연출: 잔잔한 1인칭 파도 흔들림
+      if (state.phase === 'start') {
+        const wY = getWaveHeight(0, 0, t);
+        camera.position.set(Math.sin(t * 0.45) * 0.6, 2.8 + wY * 0.55, 0);
+        camera.rotation.set(Math.cos(t * 0.9) * 0.025, Math.sin(t * 0.35) * 0.04, Math.sin(t * 1.1) * 0.02);
+        animateCrystalReefs(dt, 14, t);
+        return;
+      }
+
+      // 승리 상태: 항구 앞 잔잔한 정박 + 폭죽 축제 감상
+      if (state.phase === 'victory') {
+        const wY = getWaveHeight(state.boatX, 0, t);
+        state.boatX += (0 - state.boatX) * Math.min(1, dt * 2.0);
+        camera.position.set(state.boatX, 3.0 + wY * 0.35, 0);
+        camera.rotation.set(0.14 + Math.sin(t * 1.5) * 0.02, lookYaw * 0.5, Math.sin(t * 1.1) * 0.015);
+        updateCockpitSvg(t, 0, 0);
+
+        state.fireworkTimer -= dt;
+        if (state.fireworkTimer <= 0) {
+          launchCelebrationFirework();
+          state.fireworkTimer = 0.42 + Math.random() * 0.45;
+        }
+        return;
+      }
+
+      // 실패 침몰 연출: 1인칭 카메라가 기울어지며 바닷속으로 가라앉음!
+      if (state.phase === 'sinking') {
+        state.sinkingTimer += dt;
+        const p = Math.min(1, state.sinkingTimer / 2.2);
+        camera.position.y = THREE.MathUtils.lerp(2.75, -3.2, p * p);
+        camera.rotation.z = THREE.MathUtils.lerp(camera.rotation.z, -0.58, dt * 2.2);
+        camera.rotation.x = THREE.MathUtils.lerp(camera.rotation.x, 0.34, dt * 1.8);
+
+        // 콕핏도 함께 기울어지며 화면 아래로 잠김
+        const cockpitSvg = document.getElementById('cockpit-svg');
+        cockpitSvg.style.transform = `translateX(-50%) translateY(${p * 260}px) rotate(${-p * 24}deg)`;
+
+        if (state.sinkingTimer >= 2.25) {
+          state.phase = 'gameover';
+          showEndModal(false);
+        }
+        return;
+      }
+
+      if (state.phase !== 'playing') return;
+
+      // ================== [플레이 중 핵심 업데이트] ==================
+
+      // A. 3분 제한 시간 카운트다운
+      state.elapsedTime += dt;
+      state.timeLeft -= dt;
+      if (state.timeLeft <= 0) {
+        state.timeLeft = 0;
+        triggerSinking('3분 제한 시간이 지나 배가 어두운 바다 속으로 가라앉았습니다!');
+        return;
+      }
+
+      // B. 부스트 / 무적 / 쿨타임 / 표정 타이머 갱신
+      if (state.coinBoostTimer > 0) state.coinBoostTimer = Math.max(0, state.coinBoostTimer - dt);
+      if (state.pouchBoostTimer > 0) state.pouchBoostTimer = Math.max(0, state.pouchBoostTimer - dt);
+      if (state.invulnTimer > 0) state.invulnTimer = Math.max(0, state.invulnTimer - dt);
+      if (state.slowTimer > 0) state.slowTimer = Math.max(0, state.slowTimer - dt);
+      if (state.attackCooldown > 0) state.attackCooldown = Math.max(0, state.attackCooldown - dt);
+
+      if (state.shieldActiveTimer > 0) {
+        state.shieldActiveTimer = Math.max(0, state.shieldActiveTimer - dt);
+        if (state.shieldActiveTimer <= 0) {
+          document.getElementById('shield-svg-overlay').classList.remove('active');
+        }
+      }
+      if (state.shieldCooldown > 0) {
+        state.shieldCooldown = Math.max(0, state.shieldCooldown - dt);
+      }
+
+      const isBoostActive = state.coinBoostTimer > 0 || state.pouchBoostTimer > 0;
+      applyBoostVisuals(isBoostActive);
+      document.getElementById('slow-badge').classList.toggle('hidden', state.slowTimer <= 0);
+
+      // 포트레이트 표정 자동 복귀
+      if (state.portraitMoodLockTimer > 0) {
+        state.portraitMoodLockTimer -= dt;
+      } else {
+        if (state.shieldActiveTimer > 0) setPortraitMood('defend');
+        else if (isBoostActive) setPortraitMood('boost');
+        else setPortraitMood('normal');
+      }
+
+      // C. 현재 항해 속도 계산 (코인 획득 시 정확히 2배!)
+      let mult = 1.0;
+      if (isBoostActive) mult *= 2.0; // ★ 2배 가속
+      if (state.slowTimer > 0) mult *= 0.56;
+      if (keys.ArrowUp) mult *= 1.22;   // ↑ 가속
+      if (keys.ArrowDown) mult *= 0.68; // ↓ 감속
+
+      state.currentSpeed = GAME_CONFIG.BASE_SPEED * mult;
+      state.distance += state.currentSpeed * dt;
+
+      // 목표 거리 2,000m 달성 -> 3분 이내 도시 도착 승리!
+      if (state.distance >= GAME_CONFIG.TARGET_DISTANCE) {
+        state.distance = GAME_CONFIG.TARGET_DISTANCE;
+        triggerVictory();
+        return;
+      }
+
+      // D. 1인칭 좌우 조향(←/→) 및 점프(Space) 물리
+      let steerInput = 0;
+      if (keys.ArrowLeft) steerInput -= 1;
+      if (keys.ArrowRight) steerInput += 1;
+
+      const steerMaxSpeed = isBoostActive ? 17.5 : 14.0;
+      state.boatVx += (steerInput * steerMaxSpeed - state.boatVx) * Math.min(1, dt * 8.5);
+      state.boatX = THREE.MathUtils.clamp(
+        state.boatX + state.boatVx * dt,
+        -GAME_CONFIG.CHANNEL_HALF_WIDTH,
+        GAME_CONFIG.CHANNEL_HALF_WIDTH
+      );
+      state.steerAngle += (steerInput - state.steerAngle) * Math.min(1, dt * 9.5);
+
+      // 점프 물리 & 착수 SVG 물보라
+      if (!state.isGrounded) {
+        state.boatVy += GAME_CONFIG.GRAVITY * dt;
+        state.boatY += state.boatVy * dt;
+        if (state.boatY <= 0) {
+          state.boatY = 0;
+          state.boatVy = 0;
+          state.isGrounded = true;
+          sound.playSplash();
+          triggerSplashOverlay();
+          spawnParticleBurst(state.boatX, 0.25, -4.0, 0xe0f2fe, 16, 7, -15, 0.17, 0.6);
+        }
+      }
+
+      // E. 1인칭 카메라 고도, 피치(점프 기울기), 롤(좌우 조향 기울기) 반영
+      const waveY = getWaveHeight(state.boatX, 0, t);
+      const targetFov = isBoostActive ? 74 : (keys.ArrowUp ? 66 : 62);
+      if (Math.abs(camera.fov - targetFov) > 0.1) {
+        camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 6);
+        camera.updateProjectionMatrix();
+      }
+
+      camera.position.set(state.boatX, 2.75 + waveY * 0.45 + state.boatY, 0);
+
+      const jumpPitch = state.isGrounded
+        ? Math.sin(t * 2.1) * 0.018
+        : THREE.MathUtils.clamp(state.boatVy * 0.016, -0.22, 0.28);
+      const steerRoll = -state.steerAngle * 0.095 + Math.cos(t * 1.5) * 0.014;
+
+      camera.rotation.order = 'YXZ';
+      camera.rotation.y = lookYaw - state.steerAngle * 0.055;
+      camera.rotation.x = jumpPitch + lookPitch - 0.04;
+      camera.rotation.z = steerRoll;
+
+      // F. 1인칭 SVG 콕핏(조타륜, 김정민 두 손, 나침반) 실시간 동기화
+      updateCockpitSvg(t, waveY, jumpPitch);
+
+      // G. 3D 배경 크리스탈 암초 & 수평선 도시 접근 업데이트
+      const visualSpeed = state.currentSpeed * GAME_CONFIG.VISUAL_SPEED_SCALE;
+      animateCrystalReefs(dt, visualSpeed, t);
+      updateCityApproach();
+
+      // H. 장애물 / 코인 / 아이템 스폰 (도시 도착 직전 80m부터 안전한 입항을 위해 스폰 정지)
+      const distRem = GAME_CONFIG.TARGET_DISTANCE - state.distance;
+      if (distRem > 85) {
+        state.obstacleSpawnTimer -= dt * (isBoostActive ? 1.45 : 1.0);
+        if (state.obstacleSpawnTimer <= 0) {
+          spawnObstacle();
+          const diffScale = 1 - Math.min(0.32, (state.distance / GAME_CONFIG.TARGET_DISTANCE) * 0.32);
+          state.obstacleSpawnTimer = (0.95 + Math.random() * 0.8) * diffScale;
+        }
+
+        state.coinSpawnTimer -= dt;
+        if (state.coinSpawnTimer <= 0) {
+          spawnCoin();
+          state.coinSpawnTimer = 1.45 + Math.random() * 0.95;
+        }
+
+        state.itemSpawnTimer -= dt;
+        if (state.itemSpawnTimer <= 0) {
+          spawnFloatingItem();
+          state.itemSpawnTimer = 5.0 + Math.random() * 3.2;
+        }
+      }
+
+      // I. 발사체, 놓은 미끼, 장애물, 코인, 줍기 아이템 업데이트
+      updateProjectiles(dt);
+      updateDroppedDecoys(dt, visualSpeed, t);
+      updateObstacles(dt, visualSpeed, t);
+      updateCoins(dt, visualSpeed, t);
+      updateFloatingItems(dt, visualSpeed, t);
+
+      // J. HUD 갱신
+      updateHUD();
+    }
+
+    // 1인칭 SVG 콕핏 선체 흔들림, 조타륜 회전, 나침반 바늘 회전
+    function updateCockpitSvg(t, waveY, jumpPitch) {
+      const cockpitSvg = document.getElementById('cockpit-svg');
+      const helmRotator = document.getElementById('helm-rotator');
+      const compassNeedle = document.getElementById('compass-needle');
+
+      const bobY = Math.sin(t * 2.4) * 5 + (state.isGrounded ? 0 : Math.min(28, -state.boatVy * 1.4));
+      const tiltDeg = state.steerAngle * 4.5 + Math.cos(t * 1.6) * 0.8;
+      cockpitSvg.style.transform = `translateX(-50%) translateY(${bobY}px) rotate(${tiltDeg}deg)`;
+
+      // 조향에 맞춰 조타륜과 김정민 두 손이 실제처럼 회전 (-58도 ~ +58도)
+      const wheelDeg = state.steerAngle * 58;
+      helmRotator.setAttribute('transform', `rotate(${wheelDeg.toFixed(1)})`);
+
+      // 나침반 바늘도 조향 각도에 반대 방향으로 반응
+      compassNeedle.setAttribute('transform', `rotate(${(-state.steerAngle * 35).toFixed(1)})`);
+    }
+
+    // 좌우 크리스탈 암초 전진 스크롤링
+    function animateCrystalReefs(dt, visualSpeed, t) {
+      for (let i = 0; i < crystalReefs.length; i++) {
+        const r = crystalReefs[i];
+        r.group.position.z += visualSpeed * dt;
+        r.group.position.y = -0.35 + Math.sin(t * 1.2 + r.bobPhase) * 0.14;
+        if (r.group.position.z > 14) {
+          r.group.position.z = -195 - Math.random() * 35;
+          r.group.position.x = r.side * (16 + Math.random() * 34);
+        }
+      }
+    }
+
+    // 수평선 너머 도시 항구가 진행도에 따라 점점 크고 선명하게 다가옴
+    function updateCityApproach() {
+      const remaining = GAME_CONFIG.TARGET_DISTANCE - state.distance;
+      if (remaining > 240) {
+        const ratio = state.distance / GAME_CONFIG.TARGET_DISTANCE;
+        cityGroup.position.z = -215 + ratio * 75;
+      } else {
+        // 마지막 240m: 항구 부두가 정면으로 가까이 다가옴
+        const r = remaining / 240; // 1 -> 0
+        cityGroup.position.z = -24 - r * 120;
+      }
+    }
+
+    // [F] 공격 코인 충격파 이동 및 적중 판정
+    function updateProjectiles(dt) {
+      for (let i = projectiles.length - 1; i >= 0; i--) {
+        const p = projectiles[i];
+        p.z += p.vz * dt;
+        p.life -= dt;
+        p.group.position.set(p.x, p.y, p.z);
+        p.group.rotation.z += dt * 15;
+
+        let hit = false;
+        for (let j = obstacles.length - 1; j >= 0; j--) {
+          const ob = obstacles[j];
+          if (Math.abs(p.x - ob.x) < 3.1 && Math.abs(p.z - ob.z) < 4.5) {
+            spawnParticleBurst(ob.x, 1.8, ob.z, ob.type === 'shark' ? 0x38bdf8 : 0x34d399, 22, 9, -12, 0.22, 0.75);
+            scene.remove(ob.group);
+            obstacles.splice(j, 1);
+            sound.playHitEnemy();
+            if (ob.type === 'shark') {
+              state.sharksDefeated += 1;
+              showToast('코인 충격파 명중! 상어 격퇴!', 'text-cyan-200');
+            } else {
+              showToast('코인 충격파 명중! 해초 절단!', 'text-emerald-200');
+            }
+            hit = true;
+            break;
+          }
+        }
+
+        if (hit || p.life <= 0 || p.z < -135) {
+          scene.remove(p.group);
+          projectiles.splice(i, 1);
+        }
+      }
+    }
+
+    // [C] 바다에 놓은 미끼 아이템 (다가오는 상어를 끌어당겨 제거)
+    function updateDroppedDecoys(dt, visualSpeed, t) {
+      for (let i = droppedDecoys.length - 1; i >= 0; i--) {
+        const d = droppedDecoys[i];
+        d.z += visualSpeed * 0.25 * dt;
+        d.life -= dt;
+        const wY = getWaveHeight(d.x, d.z, t);
+        d.group.position.set(d.x, wY + Math.sin(t * 4 + d.phase) * 0.16, d.z);
+
+        let triggered = false;
+        for (let j = obstacles.length - 1; j >= 0; j--) {
+          const ob = obstacles[j];
+          if (ob.type !== 'shark') continue;
+          const dist = Math.hypot(ob.x - d.x, ob.z - d.z);
+          if (dist < 16) {
+            // 상어가 미끼 쪽으로 유인됨
+            ob.x += (d.x - ob.x) * Math.min(1, dt * 4.2);
+          }
+          if (dist < 3.6) {
+            spawnParticleBurst(d.x, 1.6, d.z, 0xf472b6, 24, 8, -10, 0.22, 0.85);
+            scene.remove(ob.group);
+            obstacles.splice(j, 1);
+            state.sharksDefeated += 1;
+            sound.playHitEnemy();
+            showToast('바다에 놓은 미끼가 상어를 유인해 처치했습니다!', 'text-pink-300');
+            triggered = true;
+            break;
+          }
+        }
+
+        if (triggered || d.life <= 0 || d.z > 6) {
+          scene.remove(d.group);
+          droppedDecoys.splice(i, 1);
+        }
+      }
+    }
+
+    // 상어 & 해초 전진 및 1인칭 배 충돌 판정
+    function updateObstacles(dt, visualSpeed, t) {
+      for (let i = obstacles.length - 1; i >= 0; i--) {
+        const ob = obstacles[i];
+        ob.z += (visualSpeed + ob.speedOffset) * dt;
+
+        // 상어는 좌우로 살짝 헤엄치며 위압감 연출
+        if (ob.type === 'shark' && ob.swayAmp > 0) {
+          ob.x = THREE.MathUtils.clamp(
+            ob.x + Math.sin(t * 2.6 + ob.phase) * ob.swayAmp * dt,
+            -10.2,
+            10.2
+          );
+        }
+
+        const wY = getWaveHeight(ob.x, ob.z, t);
+        ob.group.position.set(ob.x, wY, ob.z);
+
+        // 해초 흔들림 애니메이션
+        if (ob.type === 'seaweed') {
+          ob.sprite.material.rotation = Math.sin(t * 3.0 + ob.phase) * 0.14;
+        } else {
+          ob.sprite.material.rotation = Math.sin(t * 5.0 + ob.phase) * 0.06;
+        }
+
+        // 배와의 충돌 판정 (z가 뱃머리 영역 -3.4 ~ +1.6 통과 시)
+        const dx = Math.abs(ob.x - state.boatX);
+        const clearH = ob.type === 'shark' ? 1.7 : 1.9;
+
+        if (!ob.hit && ob.z > -3.4 && ob.z < 1.6 && dx < 2.35 && state.boatY < clearH) {
+          ob.hit = true;
+
+          // [G] 육각 에너지 방어막 또는 돈주머니 무적 상태면 완벽 방어!
+          if (state.shieldActiveTimer > 0 || state.pouchBoostTimer > 0) {
+            scene.remove(ob.group);
+            obstacles.splice(i, 1);
+            sound.playShieldBlock();
+            spawnParticleBurst(ob.x, 1.8, -3.5, 0x38bdf8, 18, 8, -10, 0.2, 0.65);
+            if (ob.type === 'shark') state.sharksDefeated += 1;
+            showToast(state.shieldActiveTimer > 0 ? '육각 방어막으로 완벽 차단!' : '황금 무적 돌파!', 'text-cyan-200');
+            continue;
+          }
+
+          if (ob.type === 'shark') {
+            if (state.invulnTimer <= 0) {
+              state.hp -= 1;
+              state.invulnTimer = 1.45;
+              sound.playDamage();
+              flashScreen('rgba(239, 68, 68, 0.45)');
+              setPortraitMood('hurt', 0.9);
+              spawnParticleBurst(state.boatX, 1.4, -3.0, 0xf87171, 20, 8, -12, 0.2, 0.7);
+              showToast('상어와 충돌했습니다! 배 내구도 -1', 'text-red-300');
+
+              if (state.hp <= 0) {
+                state.hp = 0;
+                updateHUD();
+                triggerSinking('상어의 공격으로 배가 파손되어 바다에 빠졌습니다!');
+                return;
+              }
+            }
+          } else {
+            // 해초 충돌 -> 감속
+            state.slowTimer = 2.6;
+            sound.playSeaweed();
+            flashScreen('rgba(16, 185, 129, 0.32)');
+            setPortraitMood('hurt', 0.65);
+            showToast('해초에 걸렸습니다! 점프(Space)로 뛰어넘으세요!', 'text-emerald-300');
+          }
+        }
+
+        if (ob.z > 8) {
+          scene.remove(ob.group);
+          obstacles.splice(i, 1);
+        }
+      }
+    }
+
+    // 황금 코인 이동 및 획득 판정
+    function updateCoins(dt, visualSpeed, t) {
+      for (let i = coins.length - 1; i >= 0; i--) {
+        const c = coins[i];
+        c.z += visualSpeed * dt;
+        const bobY = c.baseY + Math.sin(t * 3.8 + c.phase) * 0.28;
+        c.sprite.position.set(c.x, bobY, c.z);
+        // 코인이 회전하듯 좌우 스케일 반짝임 효과
+        const spinScale = 0.72 + Math.abs(Math.cos(t * 3.8 + c.phase)) * 0.28;
+        c.sprite.scale.set(2.55 * spinScale, 2.55, 1);
+
+        const dx = Math.abs(c.x - state.boatX);
+        const dy = Math.abs(bobY - (state.boatY + 1.85));
+        if (c.z > -4.2 && c.z < 2.2 && dx < 2.85 && dy < 2.35) {
+          collectCoin(i);
+          continue;
+        }
+
+        if (c.z > 8) {
+          scene.remove(c.sprite);
+          coins.splice(i, 1);
+        }
+      }
+    }
+
+    // [Z] 줍기 아이템 이동 및 1인칭 SVG 타겟 가이드 투영 표시
+    function updateFloatingItems(dt, visualSpeed, t) {
+      let targetItem = null;
+      let bestDist = 24.0;
+
+      for (let i = floatingItems.length - 1; i >= 0; i--) {
+        const it = floatingItems[i];
+        it.z += visualSpeed * 0.85 * dt;
+        const wY = getWaveHeight(it.x, it.z, t);
+        it.group.position.set(it.x, wY + Math.sin(t * 3.2 + it.phase) * 0.22, it.z);
+
+        // 전방 근접 범위(-26 ~ -2.5) 내에 들어오면 SVG 타겟 레티클 표시
+        if (it.z < -2.2 && it.z > -26) {
+          const d = Math.hypot((it.x - state.boatX) * 1.4, it.z);
+          if (d < bestDist) {
+            bestDist = d;
+            targetItem = it;
+          }
+        }
+
+        if (it.z > 8) {
+          scene.remove(it.group);
+          floatingItems.splice(i, 1);
+        }
+      }
+
+      const reticle = document.getElementById('pickup-reticle');
+      if (targetItem && state.phase === 'playing') {
+        const worldPos = new THREE.Vector3(targetItem.x, targetItem.group.position.y + 1.75, targetItem.z);
+        worldPos.project(camera);
+        if (worldPos.z < 1) {
+          const sx = (worldPos.x * 0.5 + 0.5) * window.innerWidth;
+          const sy = (-worldPos.y * 0.5 + 0.5) * window.innerHeight;
+          reticle.style.left = `${sx}px`;
+          reticle.style.top = `${sy}px`;
+          const info = ITEM_TYPES[targetItem.itemType];
+          document.getElementById('pickup-reticle-label').textContent = `Z로 줍기! (${info.name})`;
+          reticle.classList.remove('hidden', 'opacity-0');
+        } else {
+          reticle.classList.add('opacity-0', 'hidden');
+        }
+      } else {
+        reticle.classList.add('opacity-0', 'hidden');
+      }
+    }
+
+    // 3D 파티클 갱신
+    function updateParticles(dt) {
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.life -= dt;
+        if (p.life <= 0) {
+          scene.remove(p.mesh);
+          p.mesh.material.dispose();
+          particles.splice(i, 1);
+          continue;
+        }
+        p.vy += p.gravity * dt;
+        p.mesh.position.x += p.vx * dt;
+        p.mesh.position.y += p.vy * dt;
+        p.mesh.position.z += p.vz * dt;
+        const r = p.life / p.maxLife;
+        p.mesh.material.opacity = r;
+        p.mesh.scale.setScalar(0.35 + r * 0.75);
+      }
+    }
+
+    // =========================================================================
+    // 10. 승리(폭죽 축제) / 실패(1인칭 침몰) 전환 및 게임 초기화
+    // =========================================================================
+    function clearWorldEntities() {
+      [obstacles, floatingItems, droppedDecoys, projectiles].forEach((arr) => {
+        while (arr.length > 0) {
+          const item = arr.pop();
+          scene.remove(item.group);
+        }
+      });
+      while (coins.length > 0) {
+        const c = coins.pop();
+        scene.remove(c.sprite);
+      }
+    }
+
+    function triggerVictory() {
+      state.phase = 'victory';
+      state.fireworkTimer = 0.05;
+      clearWorldEntities();
+      applyBoostVisuals(false);
+      document.getElementById('shield-svg-overlay').classList.remove('active');
+      document.getElementById('pickup-reticle').classList.add('hidden');
+      setPortraitMood('victory', 10);
+
+      // 즉시 다색 3D + SVG 폭죽 3발 축포!
+      launchCelebrationFirework();
+      setTimeout(() => launchCelebrationFirework(), 260);
+      setTimeout(() => launchCelebrationFirework(), 520);
+
+      setTimeout(() => {
+        if (state.phase === 'victory') showEndModal(true);
+      }, 1550);
+    }
+
+    function triggerSinking(reason) {
+      state.phase = 'sinking';
+      state.sinkingTimer = 0;
+      state.defeatReason = reason;
+      sound.playSink();
+      applyBoostVisuals(false);
+      document.getElementById('shield-svg-overlay').classList.remove('active');
+      document.getElementById('pickup-reticle').classList.add('hidden');
+      setPortraitMood('sink', 10);
+
+      // 심해 푸른 필터 & 올라오는 SVG 기포 활성화
+      populateUnderwaterBubbles();
+      document.getElementById('underwater-overlay').classList.add('active');
+      showToast('배가 바다 속으로 가라앉고 있습니다...', 'text-red-300');
+    }
+
+    function showEndModal(isVictory) {
+      const modal = document.getElementById('end-screen');
+      const badge = document.getElementById('end-badge');
+      const title = document.getElementById('end-title');
+      const desc = document.getElementById('end-desc');
+
+      if (isVictory) {
+        badge.className = 'inline-flex items-center gap-1.5 px-4 py-1 rounded-full text-xs font-extrabold mb-3 bg-amber-400/20 border border-amber-300/60 text-amber-200';
+        badge.textContent = '도시 항구 도착 · 폭죽 축제';
+        title.className = 'font-title text-4xl mb-2 text-transparent bg-clip-text bg-gradient-to-r from-yellow-200 via-amber-300 to-cyan-200';
+        title.textContent = '바다 탈출 성공!';
+        desc.innerHTML = '김정민이 3분 안에 어두운 밤바다를 돌파해 빛나는 도시 항구에 도착했습니다!<br/>밤하늘을 수놓는 화려한 폭죽이 탈출을 축하하고 있어요!';
+        document.getElementById('stat-label-1').textContent = '소요 시간';
+        document.getElementById('stat-val-1').textContent = formatTime(state.elapsedTime);
+      } else {
+        badge.className = 'inline-flex items-center gap-1.5 px-4 py-1 rounded-full text-xs font-extrabold mb-3 bg-red-500/20 border border-red-400/60 text-red-200';
+        badge.textContent = '탈출 실패 · 심해 침몰';
+        title.className = 'font-title text-4xl mb-2 text-transparent bg-clip-text bg-gradient-to-r from-sky-200 via-blue-300 to-red-300';
+        title.textContent = '바다에 빠졌습니다...';
+        desc.textContent = state.defeatReason || '제한 시간 안에 도시에 도착하지 못해 바다에 빠졌습니다. 다시 도전해 보세요!';
+        document.getElementById('stat-label-1').textContent = '이동 거리';
+        document.getElementById('stat-val-1').textContent = `${Math.floor(state.distance)}m`;
+      }
+
+      document.getElementById('stat-val-2').textContent = `${state.coinsCollected}개`;
+      document.getElementById('stat-val-3').textContent = `${state.sharksDefeated}마리`;
+      modal.classList.remove('hidden');
+    }
+
+    function startGame() {
+      sound.init();
+      clearWorldEntities();
+
+      // 상태 초기화
+      state.phase = 'playing';
+      state.distance = 0;
+      state.timeLeft = GAME_CONFIG.TIME_LIMIT;
+      state.elapsedTime = 0;
+      state.hp = GAME_CONFIG.MAX_HP;
+      state.coinsCollected = 0;
+      state.sharksDefeated = 0;
+
+      state.boatX = 0;
+      state.boatVx = 0;
+      state.boatY = 0;
+      state.boatVy = 0;
+      state.isGrounded = true;
+      state.steerAngle = 0;
+      state.currentSpeed = GAME_CONFIG.BASE_SPEED;
+
+      state.coinBoostTimer = 0;
+      state.pouchBoostTimer = 0;
+      state.invulnTimer = 0;
+      state.slowTimer = 0;
+      state.attackCooldown = 0;
+      state.shieldActiveTimer = 0;
+      state.shieldCooldown = 0;
+      state.inventory = [];
+      state.portraitMoodLockTimer = 0;
+
+      state.obstacleSpawnTimer = 1.2;
+      state.coinSpawnTimer = 0.7;
+      state.itemSpawnTimer = 3.5;
+      lookYaw = 0;
+      lookPitch = 0;
+
+      // 카메라, 도시, 콕핏 리셋
+      camera.fov = 62;
+      camera.updateProjectionMatrix();
+      camera.position.set(0, 2.75, 0);
+      camera.rotation.set(0, 0, 0);
+      cityGroup.position.set(0, 0, -215);
+      document.getElementById('cockpit-svg').style.transform = 'translateX(-50%)';
+
+      // UI 전환
+      document.getElementById('start-screen').classList.add('hidden');
+      document.getElementById('end-screen').classList.add('hidden');
+      document.getElementById('underwater-overlay').classList.remove('active');
+      document.getElementById('shield-svg-overlay').classList.remove('active');
+      document.getElementById('svg-fireworks-layer').innerHTML = '';
+      document.getElementById('hud').classList.remove('hidden');
+      document.getElementById('bottom-hud').classList.remove('hidden');
+      document.getElementById('cockpit-layer').classList.remove('hidden');
+      applyBoostVisuals(false);
+
+      setPortraitMood('normal');
+      updateInventoryUI();
+      updateHUD();
+      showToast('출항! 3분 안에 2,000m 앞 도시 항구로 탈출하세요!', 'text-sky-200');
+    }
+
+    // =========================================================================
+    // 11. HUD, SVG 원형 게이지, 인벤토리 UI 업데이트
+    // =========================================================================
+    function formatTime(sec) {
+      const s = Math.max(0, Math.ceil(sec));
+      return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+    }
+
+    function updateHUD() {
+      // 타이머
+      const timerEl = document.getElementById('timer-display');
+      timerEl.textContent = formatTime(state.timeLeft);
+      if (state.timeLeft <= 30) {
+        timerEl.classList.add('text-red-400', 'animate-pulse');
+        timerEl.classList.remove('text-white');
+      } else {
+        timerEl.classList.remove('text-red-400', 'animate-pulse');
+        timerEl.classList.add('text-white');
+      }
+
+      // 거리 및 진행률
+      const rem = Math.max(0, Math.ceil(GAME_CONFIG.TARGET_DISTANCE - state.distance));
+      const pct = Math.min(100, (state.distance / GAME_CONFIG.TARGET_DISTANCE) * 100);
+      document.getElementById('dist-remaining').textContent = rem.toLocaleString();
+      document.getElementById('progress-fill').style.width = `${pct}%`;
+      document.getElementById('progress-boat-icon').style.left = `${Math.max(2, Math.min(93, pct))}%`;
+
+      // 현재 속도 표시
+      document.getElementById('speed-readout').textContent = `${state.currentSpeed.toFixed(1)} m/s`;
+
+      // 배 내구도 SVG 하트 렌더링
+      let heartsHtml = '';
+      for (let i = 0; i < GAME_CONFIG.MAX_HP; i++) {
+        const filled = i < state.hp;
+        heartsHtml += `<svg width="20" height="20" viewBox="0 0 24 24">
+          <path d="M12,21.35 L10.55,20.03 C5.4,15.36 2,12.28 2,8.5 C2,5.42 4.42,3 7.5,3 C9.24,3 10.91,3.81 12,5.09 C13.09,3.81 14.76,3 16.5,3 C19.58,3 22,5.42 22,8.5 C22,12.28 18.6,15.36 13.45,20.04 L12,21.35 Z"
+                fill="${filled ? '#f43f5e' : '#1e293b'}" stroke="${filled ? '#fecdd3' : '#475569'}" stroke-width="1.5"/>
+        </svg>`;
+      }
+      document.getElementById('hp-display').innerHTML = heartsHtml;
+
+      // 코인 & 처치 상어
+      document.getElementById('coin-count').textContent = state.coinsCollected;
+      document.getElementById('shark-count').textContent = state.sharksDefeated;
+
+      // 2배 속도 부스트 원형 SVG 게이지
+      const maxBoostLeft = Math.max(state.coinBoostTimer, state.pouchBoostTimer);
+      if (maxBoostLeft > 0) {
+        const isPouch = state.pouchBoostTimer >= state.coinBoostTimer && state.pouchBoostTimer > 0;
+        const maxDur = isPouch ? GAME_CONFIG.POUCH_BOOST_DURATION : GAME_CONFIG.COIN_BOOST_DURATION;
+        const ratio = Math.min(1, maxBoostLeft / maxDur);
+        const circ = 125.66;
+        document.getElementById('boost-ring-circle').setAttribute('stroke-dashoffset', (circ * (1 - ratio)).toFixed(1));
+        document.getElementById('boost-time-text').textContent = maxBoostLeft.toFixed(1);
+        document.getElementById('boost-label-title').textContent = isPouch ? '무적 2배 부스트!' : '2배 속도 부스트!';
+        document.getElementById('boost-label-sub').textContent = isPouch ? '5초 고속 돌파 + 무적 보호' : '코인 보상: 10초 2배 가속';
+      }
+
+      // 공격(F) 원형 SVG 쿨타임 링
+      const skillCirc = 119.38;
+      const atkReadyRatio = 1 - state.attackCooldown / GAME_CONFIG.ATTACK_COOLDOWN;
+      document.getElementById('attack-ring').setAttribute('stroke-dashoffset', (skillCirc * (1 - atkReadyRatio)).toFixed(1));
+      document.getElementById('attack-status-text').textContent =
+        state.attackCooldown <= 0 ? '준비 완료' : `${state.attackCooldown.toFixed(1)}초`;
+
+      // 방어(G) 원형 SVG 지속시간/쿨타임 링
+      const shRing = document.getElementById('shield-ring');
+      const shText = document.getElementById('shield-status-text');
+      if (state.shieldActiveTimer > 0) {
+        const ratio = state.shieldActiveTimer / GAME_CONFIG.SHIELD_DURATION;
+        shRing.setAttribute('stroke', '#7dd3fc');
+        shRing.setAttribute('stroke-dashoffset', (skillCirc * (1 - ratio)).toFixed(1));
+        shText.textContent = `활성 ${state.shieldActiveTimer.toFixed(1)}초`;
+      } else if (state.shieldCooldown > 0) {
+        const ratio = 1 - state.shieldCooldown / GAME_CONFIG.SHIELD_COOLDOWN;
+        shRing.setAttribute('stroke', '#0284c7');
+        shRing.setAttribute('stroke-dashoffset', (skillCirc * (1 - ratio)).toFixed(1));
+        shText.textContent = `충전 ${state.shieldCooldown.toFixed(1)}초`;
+      } else {
+        shRing.setAttribute('stroke', '#38bdf8');
+        shRing.setAttribute('stroke-dashoffset', '0');
+        shText.textContent = '준비 완료';
+      }
+    }
+
+    function updateInventoryUI() {
+      for (let i = 0; i < GAME_CONFIG.MAX_INVENTORY; i++) {
+        const svgSlot = document.getElementById(`slot-svg-${i}`);
+        const nameSlot = document.getElementById(`slot-name-${i}`);
+        const itemType = state.inventory[i];
+        if (itemType && ITEM_TYPES[itemType]) {
+          svgSlot.innerHTML = ITEM_TYPES[itemType].svgIcon;
+          nameSlot.textContent = ITEM_TYPES[itemType].name;
+        } else {
+          svgSlot.innerHTML = '—';
+          nameSlot.textContent = '비어있음';
+        }
+      }
+    }
+
+    function showToast(text, colorClass = 'text-sky-200') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      el.className = `toast-animate glass-panel px-4 py-1.5 rounded-full text-xs md:text-sm font-bold whitespace-nowrap border border-sky-300/45 ${colorClass}`;
+      el.textContent = text;
+      container.innerHTML = '';
+      container.appendChild(el);
+    }
+
+    function flashScreen(rgba) {
+      const el = document.getElementById('damage-flash');
+      el.style.backgroundColor = rgba;
+      el.style.opacity = '1';
+      setTimeout(() => { el.style.opacity = '0'; }, 180);
+    }
+
+    // =========================================================================
+    // 12. PC 키보드 & 마우스 시점 이벤트 등록
+    // =========================================================================
+    function setupInputs() {
+      window.addEventListener('keydown', (e) => {
+        if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+          e.preventDefault();
+        }
+        if (e.code in keys) keys[e.code] = true;
+        if (state.phase !== 'playing' || e.repeat) return;
+
+        if (e.code === 'Space') triggerJump();
+        else if (e.code === 'KeyZ') triggerPickupItem();
+        else if (e.code === 'KeyX') triggerUseItem();
+        else if (e.code === 'KeyC') triggerDropItem();
+        else if (e.code === 'KeyF') triggerAttack();
+        else if (e.code === 'KeyG') triggerShield();
+      });
+
+      window.addEventListener('keyup', (e) => {
+        if (e.code in keys) keys[e.code] = false;
+      });
+
+      document.getElementById('start-btn').addEventListener('click', startGame);
+      document.getElementById('retry-btn').addEventListener('click', startGame);
+      document.getElementById('restart-mini-btn').addEventListener('click', startGame);
+
+      document.getElementById('mute-btn').addEventListener('click', () => {
+        sound.init();
+        const isMuted = sound.toggleMute();
+        document.getElementById('mute-svg-on').classList.toggle('hidden', isMuted);
+        document.getElementById('mute-svg-off').classList.toggle('hidden', !isMuted);
+        document.getElementById('mute-label').textContent = isMuted ? '사운드 OFF' : '사운드 ON';
+      });
+    }
+
+    // 마우스 드래그로 1인칭 시야를 살짝 둘러볼 수 있는 기능
+    function setupMouseLook() {
+      const dom = renderer.domElement;
+      dom.addEventListener('mousedown', (e) => {
+        isDraggingLook = true;
+        lastMouseX = e.clientX;
+        lastMouseY = e.clientY;
+      });
+      window.addEventListener('mouseup', () => {
+        isDraggingLook = false;
+      });
+      window.addEventListener('mousemove', (e) => {
+        if (!isDraggingLook) return;
+        const dx = e.clientX - lastMouseX;
+        const dy = e.clientY - lastMouseY;
+        lastMouseX = e.clientX;
+        lastMouseY = e.clientY;
+        lookYaw = THREE.MathUtils.clamp(lookYaw - dx * 0.0028, -0.35, 0.35);
+        lookPitch = THREE.MathUtils.clamp(lookPitch - dy * 0.0022, -0.2, 0.25);
+      });
+    }
+
+    function onWindowResize() {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    // =========================================================================
+    // 13. 메인 3D 애니메이션 루프 및 실행 진입점
+    // =========================================================================
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, clock.getDelta());
+      updateGame(dt);
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      initThreeScene();
+      setupInputs();
+      animate();
+    };
+  </script>
+
+  <div id="rotate-hint">휴대폰을 가로로 돌려 주세요</div>
+
+  <div id="touch-ui">
+    <div id="t-joy-zone"><div id="t-joy-base"><div id="t-joy-knob"></div></div></div>
+    <div id="t-btns">
+      <button class="t-btn" data-act="attack" style="grid-column:1;grid-row:1">공격<small>F</small></button>
+      <button class="t-btn" data-act="shield" style="grid-column:2;grid-row:1">방어<small>G</small></button>
+      <button class="t-btn" data-act="pickup" style="grid-column:1;grid-row:2">줍기<small>Z</small></button>
+      <button class="t-btn" data-act="use" style="grid-column:2;grid-row:2">사용<small>X</small></button>
+      <button class="t-btn" id="t-jump" data-act="jump">점프</button>
+      <button class="t-btn" data-act="drop" style="grid-column:1;grid-row:3">놓기<small>C</small></button>
+    </div>
+  </div>
+
+  <script>
+    // 터치 입력: 기존 keys / trigger* / lookYaw 를 그대로 구동한다 (키보드·마우스 경로는 그대로 유지)
+    (function () {
+      const body = document.body;
+      const enableTouch = () => body.classList.add('touch');
+      if (window.matchMedia('(pointer: coarse)').matches) enableTouch();
+      window.addEventListener('touchstart', enableTouch, { once: true, passive: true });
+
+      const unlockAudio = () => { try { sound.init(); } catch (e) {} };
+      window.addEventListener('touchstart', unlockAudio, { passive: true });
+
+      (function syncPhase() {
+        body.classList.toggle('t-playing', state.phase === 'playing');
+        requestAnimationFrame(syncPhase);
+      })();
+
+      const actions = {
+        jump: triggerJump, pickup: triggerPickupItem, use: triggerUseItem,
+        drop: triggerDropItem, attack: triggerAttack, shield: triggerShield
+      };
+      document.querySelectorAll('.t-btn').forEach((btn) => {
+        btn.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          btn.classList.add('pressed');
+          if (state.phase === 'playing') actions[btn.dataset.act]();
+        });
+        const release = () => btn.classList.remove('pressed');
+        btn.addEventListener('pointerup', release);
+        btn.addEventListener('pointercancel', release);
+        btn.addEventListener('pointerleave', release);
+        btn.addEventListener('contextmenu', (e) => e.preventDefault());
+      });
+
+      // 왼쪽 조이스틱: 좌우 = ArrowLeft/Right(조향), 위/아래 = ArrowUp/Down(가속/감속)
+      const zone = document.getElementById('t-joy-zone');
+      const base = document.getElementById('t-joy-base');
+      const knob = document.getElementById('t-joy-knob');
+      const RADIUS = 52;
+      const setBase = (x, y) => { base.style.left = x + 'px'; base.style.top = y + 'px'; };
+      const resetJoy = () => {
+        keys.ArrowLeft = keys.ArrowRight = keys.ArrowUp = keys.ArrowDown = false;
+        knob.style.transform = '';
+        const r = zone.getBoundingClientRect();
+        setBase(Math.max(80, r.width * 0.4), r.height - 80);
+      };
+      let joyId = null, joyCx = 0, joyCy = 0;
+      zone.addEventListener('pointerdown', (e) => {
+        if (joyId !== null) return;
+        e.preventDefault();
+        joyId = e.pointerId;
+        zone.setPointerCapture(joyId);
+        const r = zone.getBoundingClientRect();
+        joyCx = e.clientX; joyCy = e.clientY;
+        setBase(joyCx - r.left, joyCy - r.top);
+      });
+      zone.addEventListener('pointermove', (e) => {
+        if (e.pointerId !== joyId) return;
+        let dx = e.clientX - joyCx, dy = e.clientY - joyCy;
+        const len = Math.hypot(dx, dy);
+        if (len > RADIUS) { dx *= RADIUS / len; dy *= RADIUS / len; }
+        knob.style.transform = `translate(${dx}px, ${dy}px)`;
+        keys.ArrowLeft = dx < -RADIUS * 0.3;
+        keys.ArrowRight = dx > RADIUS * 0.3;
+        keys.ArrowUp = dy < -RADIUS * 0.55;
+        keys.ArrowDown = dy > RADIUS * 0.55;
+      });
+      const endJoy = (e) => {
+        if (e.pointerId !== joyId) return;
+        joyId = null;
+        resetJoy();
+      };
+      zone.addEventListener('pointerup', endJoy);
+      zone.addEventListener('pointercancel', endJoy);
+      window.addEventListener('blur', () => { joyId = null; resetJoy(); });
+      window.addEventListener('resize', resetJoy);
+      window.addEventListener('load', () => requestAnimationFrame(resetJoy));
+      new MutationObserver(resetJoy).observe(body, { attributes: true, attributeFilter: ['class'] });
+
+      // 오른쪽(조이스틱·버튼 밖) 화면 드래그: 시점 회전. 마우스 드래그와 같은 계수.
+      window.addEventListener('load', () => {
+        const dom = renderer.domElement;
+        let lookId = null, lx = 0, ly = 0;
+        dom.addEventListener('pointerdown', (e) => {
+          if (e.pointerType === 'mouse' || lookId !== null) return;
+          lookId = e.pointerId; lx = e.clientX; ly = e.clientY;
+          dom.setPointerCapture(lookId);
+        });
+        dom.addEventListener('pointermove', (e) => {
+          if (e.pointerId !== lookId) return;
+          lookYaw = THREE.MathUtils.clamp(lookYaw - (e.clientX - lx) * 0.0028, -0.35, 0.35);
+          lookPitch = THREE.MathUtils.clamp(lookPitch - (e.clientY - ly) * 0.0022, -0.2, 0.25);
+          lx = e.clientX; ly = e.clientY;
+        });
+        const endLook = (e) => { if (e.pointerId === lookId) lookId = null; };
+        dom.addEventListener('pointerup', endLook);
+        dom.addEventListener('pointercancel', endLook);
+      });
+
+      // 토스트 문구 안의 키 이름을 터치 버튼 이름으로 바꿔 보여 준다
+      const baseToast = showToast;
+      showToast = function (text, colorClass) {
+        if (body.classList.contains('touch')) {
+          text = text
+            .replace('(X: 사용 / C: 놓기)', '(사용 / 놓기 버튼)')
+            .replace('(X: 사용 / C: 바다에 놓기)', '(사용 / 바다에 놓기 버튼)')
+            .replace('(Z키로 바다 위 아이템을 주우세요)', '(줍기 버튼으로 바다 위 아이템을 주우세요)')
+            .replace('점프(Space)로', '점프 버튼으로');
+        }
+        return baseToast(text, colorClass);
+      };
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,2561 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>공여주와 룩공주의 10초 별 모으기 대결</title>
+    <style>
+        /* =========================================================
+           전반적인 파스텔 핑크 동화풍 테마 및 레이아웃 스타일
+        ========================================================= */
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+        }
+
+        body {
+            background: linear-gradient(135deg, #ffe4f2 0%, #fff2f8 50%, #f4e6ff 100%);
+            font-family: 'Apple SD Gothic Neo', 'Malgun Gothic', 'Nanum Gothic', sans-serif;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            color: #7a2e54;
+        }
+
+        /* 메인 게임 래퍼 (PC 및 다양한 화면 크기에 맞춰 중앙 정렬) */
+        #game-wrapper {
+            position: relative;
+            width: min(96vw, 1040px);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+            padding: 10px;
+        }
+
+        /* =========================================================
+           상단 HUD 바 (현재 차례, 10초 타이머, 현재 별, 보너스 진행도, 소리)
+        ========================================================= */
+        #hud-bar {
+            width: 100%;
+            background: rgba(255, 255, 255, 0.94);
+            border: 3px solid #ffb3d9;
+            border-radius: 22px;
+            padding: 10px 18px;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            box-shadow: 0 8px 20px rgba(255, 130, 185, 0.22);
+        }
+
+        .hud-group {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        /* 현재 플레이어 배지 (공여주 핑크 / 룩공주 라벤더) */
+        .player-badge {
+            padding: 7px 15px;
+            border-radius: 16px;
+            font-size: 1rem;
+            font-weight: 800;
+            color: #fff;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            white-space: nowrap;
+            box-shadow: 0 4px 10px rgba(214, 51, 132, 0.25);
+            transition: background 0.3s;
+        }
+
+        .player-badge.gong {
+            background: linear-gradient(135deg, #ff7eb9, #ff4d94);
+        }
+
+        .player-badge.look {
+            background: linear-gradient(135deg, #a78bfa, #7c3aed);
+        }
+
+        /* 별 점수 배지 */
+        .star-badge {
+            background: linear-gradient(135deg, #ffd166, #ff9f1c);
+            color: #fff;
+            padding: 7px 15px;
+            border-radius: 16px;
+            font-size: 1.15rem;
+            font-weight: 900;
+            box-shadow: 0 4px 10px rgba(255, 159, 28, 0.3);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            white-space: nowrap;
+            text-shadow: 0 1px 2px rgba(150, 75, 0, 0.25);
+        }
+
+        /* 10초 제한시간 카운트다운 바 */
+        .timer-wrap {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            min-width: 190px;
+            flex: 1;
+            max-width: 260px;
+        }
+
+        .timer-label {
+            font-size: 0.85rem;
+            font-weight: 800;
+            color: #c23b7a;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        #timer-text {
+            font-size: 1.05rem;
+            font-weight: 900;
+            color: #e11d48;
+        }
+
+        .timer-track {
+            width: 100%;
+            height: 14px;
+            background: #ffe3f0;
+            border-radius: 999px;
+            border: 2px solid #ffc2df;
+            overflow: hidden;
+        }
+
+        #timer-fill {
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, #ff4d94, #ff85b3, #ffd166);
+            border-radius: 999px;
+            transition: width 0.06s linear;
+        }
+
+        #timer-fill.urgent {
+            background: linear-gradient(90deg, #e11d48, #fb7185);
+        }
+
+        /* 보너스 카운터 & 음소거 버튼 */
+        .bonus-pill {
+            background: #fff6d6;
+            border: 2px solid #ffd166;
+            color: #b86b00;
+            padding: 6px 12px;
+            border-radius: 14px;
+            font-size: 0.84rem;
+            font-weight: 800;
+            white-space: nowrap;
+        }
+
+        #mute-btn {
+            background: #ffe6f2;
+            border: 2px solid #ffb3d9;
+            color: #c23b7a;
+            border-radius: 14px;
+            padding: 6px 12px;
+            font-size: 0.88rem;
+            font-weight: 800;
+            cursor: pointer;
+            transition: transform 0.15s, background 0.15s;
+        }
+
+        #mute-btn:hover {
+            background: #ffd1e6;
+            transform: scale(1.05);
+        }
+
+        /* =========================================================
+           2D 캔버스 무대 및 상단 보너스 배너
+        ========================================================= */
+        #canvas-stage {
+            position: relative;
+            width: 100%;
+            aspect-ratio: 1000 / 620;
+            border-radius: 26px;
+            overflow: hidden;
+            border: 5px solid #ff9ec9;
+            box-shadow: 0 14px 32px rgba(214, 70, 138, 0.25);
+            background: #fff0f6;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* 별 10개 달성 시 화면 상단 중앙에 뜨는 보너스 축하 배너 */
+        #bonus-banner {
+            position: absolute;
+            top: 18px;
+            left: 50%;
+            transform: translateX(-50%) scale(0.8);
+            background: linear-gradient(135deg, #ffd166, #ff66b2);
+            color: #fff;
+            border: 3px solid #fff;
+            border-radius: 999px;
+            padding: 8px 24px;
+            font-size: 1.2rem;
+            font-weight: 900;
+            box-shadow: 0 8px 20px rgba(255, 102, 178, 0.45);
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.25s, transform 0.25s;
+            z-index: 15;
+            white-space: nowrap;
+            text-shadow: 0 2px 4px rgba(160, 40, 90, 0.35);
+        }
+
+        #bonus-banner.show {
+            opacity: 1;
+            transform: translateX(-50%) scale(1);
+        }
+
+        /* =========================================================
+           하단 PC 조작 안내 바
+        ========================================================= */
+        #controls-bar {
+            width: 100%;
+            background: rgba(255, 255, 255, 0.9);
+            border: 2px solid #ffc2df;
+            border-radius: 18px;
+            padding: 8px 16px;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            align-items: center;
+            gap: 14px;
+            font-size: 0.88rem;
+            font-weight: 800;
+            color: #a63d6e;
+            box-shadow: 0 4px 12px rgba(255, 150, 195, 0.16);
+        }
+
+        .key-cap {
+            display: inline-block;
+            background: #fff0f7;
+            border: 2px solid #ff9ec9;
+            border-bottom-width: 4px;
+            border-radius: 8px;
+            padding: 2px 8px;
+            color: #d63384;
+            font-weight: 900;
+            margin-right: 3px;
+        }
+
+        /* =========================================================
+           오버레이 화면 (시작 화면 / 중간 전환 화면 / 최종 결과 & 화해 엔딩)
+        ========================================================= */
+        .overlay-screen {
+            position: absolute;
+            inset: 0;
+            background: rgba(255, 232, 244, 0.86);
+            backdrop-filter: blur(4px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            z-index: 25;
+        }
+
+        .overlay-screen.hidden {
+            display: none;
+        }
+
+        .modal-card {
+            background: linear-gradient(180deg, #ffffff 0%, #fff4f9 100%);
+            border: 5px solid #ff9ec9;
+            border-radius: 30px;
+            padding: 22px 26px;
+            max-width: 580px;
+            width: 100%;
+            text-align: center;
+            box-shadow: 0 16px 36px rgba(214, 51, 132, 0.25);
+        }
+
+        .modal-card h1, .modal-card h2 {
+            color: #e03e88;
+            font-size: 1.75rem;
+            font-weight: 900;
+            margin-bottom: 10px;
+            text-shadow: 0 2px 0 #ffd6e8;
+        }
+
+        .story-box {
+            background: #fff0f7;
+            border: 2px dashed #ff9ec9;
+            border-radius: 18px;
+            padding: 11px 15px;
+            font-size: 0.9rem;
+            line-height: 1.55;
+            color: #7a2e54;
+            margin-bottom: 12px;
+            font-weight: 700;
+        }
+
+        .rules-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 8px;
+            margin-bottom: 14px;
+            text-align: left;
+        }
+
+        .rule-item {
+            background: #ffffff;
+            border: 2px solid #ffd1e6;
+            border-radius: 14px;
+            padding: 8px 10px;
+            font-size: 0.82rem;
+            font-weight: 700;
+            color: #8c3560;
+            line-height: 1.38;
+        }
+
+        /* 사용자 캐릭터 이미지 업로드 영역 */
+        .upload-row {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            margin-bottom: 14px;
+            flex-wrap: wrap;
+        }
+
+        .upload-label {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            background: #ffe6f2;
+            border: 2px solid #ff9ec9;
+            color: #c23b7a;
+            padding: 6px 14px;
+            border-radius: 999px;
+            font-size: 0.84rem;
+            font-weight: 800;
+            cursor: pointer;
+            transition: background 0.2s, transform 0.15s;
+        }
+
+        .upload-label:hover {
+            background: #ffd1e6;
+            transform: scale(1.03);
+        }
+
+        #upload-status {
+            font-size: 0.8rem;
+            color: #b84b82;
+            font-weight: 700;
+        }
+
+        #char-preview-thumb {
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            border: 2px solid #ff7eb9;
+            object-fit: cover;
+            display: none;
+            background: #fff;
+        }
+
+        /* 메인 액션 버튼 */
+        .primary-btn {
+            background: linear-gradient(135deg, #ff7eb9 0%, #ff4d94 100%);
+            color: #fff;
+            border: none;
+            border-bottom: 5px solid #d62d73;
+            border-radius: 999px;
+            padding: 11px 32px;
+            font-size: 1.2rem;
+            font-weight: 900;
+            cursor: pointer;
+            box-shadow: 0 8px 18px rgba(255, 77, 148, 0.35);
+            transition: transform 0.15s, filter 0.15s;
+        }
+
+        .primary-btn.purple-btn {
+            background: linear-gradient(135deg, #a78bfa 0%, #7c3aed 100%);
+            border-bottom-color: #5b21b6;
+            box-shadow: 0 8px 18px rgba(124, 58, 237, 0.35);
+        }
+
+        .primary-btn:hover {
+            transform: translateY(-2px) scale(1.03);
+            filter: brightness(1.05);
+        }
+
+        .primary-btn:active {
+            transform: translateY(2px);
+        }
+
+        /* 중간 점수 표시 카드 & 최종 스코어보드 */
+        .big-score-box {
+            background: linear-gradient(135deg, #fff6d6, #ffe6f2);
+            border: 3px solid #ffd166;
+            border-radius: 20px;
+            padding: 14px 20px;
+            margin: 12px auto 16px auto;
+            font-size: 1.5rem;
+            font-weight: 900;
+            color: #d63384;
+            display: inline-block;
+        }
+
+        .scoreboard-row {
+            display: flex;
+            justify-content: center;
+            gap: 14px;
+            margin-bottom: 12px;
+        }
+
+        .score-card {
+            flex: 1;
+            border-radius: 18px;
+            padding: 10px 12px;
+            border: 3px solid #ffc2df;
+            background: #fff;
+        }
+
+        .score-card.gong-card {
+            border-color: #ff85b3;
+            background: #fff5fa;
+        }
+
+        .score-card.look-card {
+            border-color: #c4b5fd;
+            background: #f8f5ff;
+        }
+
+        .score-card.winner-highlight {
+            box-shadow: 0 0 0 3px #ffd166, 0 8px 18px rgba(255, 180, 60, 0.35);
+            transform: scale(1.03);
+        }
+
+        .score-card-name {
+            font-size: 0.92rem;
+            font-weight: 800;
+            margin-bottom: 4px;
+        }
+
+        .score-card-val {
+            font-size: 1.5rem;
+            font-weight: 900;
+            color: #e03e88;
+        }
+
+        .score-card.look-card .score-card-val {
+            color: #7c3aed;
+        }
+
+        .winner-banner {
+            display: inline-block;
+            background: linear-gradient(135deg, #ffd166, #ff85b3);
+            color: #fff;
+            padding: 5px 18px;
+            border-radius: 999px;
+            font-size: 1rem;
+            font-weight: 900;
+            margin-bottom: 10px;
+            box-shadow: 0 4px 10px rgba(255, 133, 179, 0.35);
+        }
+
+        /* 화해 엔딩 일러스트 캔버스 */
+        #ending-canvas {
+            width: 100%;
+            max-width: 400px;
+            height: 155px;
+            border-radius: 18px;
+            border: 3px solid #ffc2df;
+            background: linear-gradient(180deg, #fff5fa, #ffe0f0);
+            margin: 0 auto 10px auto;
+            display: block;
+        }
+
+        @media (max-width: 680px) {
+            .rules-grid {
+                grid-template-columns: 1fr;
+            }
+            .modal-card {
+                padding: 16px;
+            }
+            .modal-card h1, .modal-card h2 {
+                font-size: 1.35rem;
+            }
+        }
+
+        /* =========================================================
+           모바일 터치 조작 (터치 기기에서만 html.touch 로 활성화)
+        ========================================================= */
+        .touch-only { display: none; }
+        html.touch .touch-only { display: inline; }
+        html.touch .pc-only { display: none; }
+
+        #touch-controls, #rotate-notice { display: none; }
+
+        html.touch, html.touch body {
+            overscroll-behavior: none;
+            touch-action: none;
+            -webkit-touch-callout: none;
+            -webkit-tap-highlight-color: transparent;
+            height: 100%;
+        }
+
+        html.touch body {
+            min-height: 0;
+            height: 100dvh;
+            justify-content: flex-start;
+            padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+        }
+
+        html.touch #game-wrapper {
+            width: 100%;
+            padding: 4px 6px;
+            gap: 4px;
+        }
+
+        html.touch #hud-bar {
+            flex-wrap: nowrap;
+            padding: 4px 10px;
+            gap: 8px;
+            border-width: 2px;
+            border-radius: 14px;
+        }
+        html.touch .hud-group { gap: 6px; }
+        html.touch .timer-wrap { min-width: 130px; gap: 1px; }
+        html.touch .timer-label { font-size: 0.7rem; }
+        html.touch #timer-text { font-size: 0.85rem; }
+        html.touch .timer-track { height: 9px; }
+        html.touch .bonus-pill { font-size: 0.68rem; padding: 3px 8px; }
+        html.touch #mute-btn { font-size: 0.72rem; padding: 4px 8px; }
+        html.touch .player-badge, html.touch .star-badge { font-size: 0.78rem; padding: 3px 8px; }
+
+        html.touch #controls-bar { display: none; }
+
+        /* 캔버스는 높이에 맞추고, 좌우 여백에 조작부를 둔다 */
+        html.touch #canvas-stage {
+            --stage-h: calc(100dvh - 58px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+            width: min(calc(100vw - 260px - env(safe-area-inset-left) - env(safe-area-inset-right)), calc(var(--stage-h) * 1000 / 620));
+            border-width: 3px;
+            border-radius: 16px;
+        }
+
+        html.touch .overlay-screen { padding: 6px; }
+        html.touch .modal-card {
+            padding: 8px 14px;
+            border-width: 3px;
+            border-radius: 18px;
+            max-height: 100%;
+            overflow-y: auto;
+            touch-action: pan-y;
+            max-width: 96%;
+        }
+        html.touch .modal-card h1, html.touch .modal-card h2 { font-size: 0.95rem; margin-bottom: 4px; }
+        html.touch .story-box { font-size: 0.68rem; padding: 4px 8px; margin-bottom: 4px; }
+        html.touch .rules-grid { grid-template-columns: 1fr 1fr; gap: 4px; margin-bottom: 4px; }
+        html.touch .rule-item { font-size: 0.64rem; padding: 3px 6px; }
+        html.touch .upload-row { margin-bottom: 4px; font-size: 0.64rem; gap: 6px; }
+        html.touch .upload-label { font-size: 0.66rem; padding: 3px 8px; }
+        html.touch .primary-btn { font-size: 0.85rem; padding: 8px 16px; min-height: 40px; }
+        html.touch .big-score-box { font-size: 1rem; padding: 4px 12px; margin: 4px auto 6px; }
+        html.touch .score-card { padding: 4px 8px; }
+        html.touch .score-card-name { font-size: 0.68rem; }
+        html.touch .score-card-val { font-size: 1rem; }
+        html.touch .winner-banner { font-size: 0.8rem; padding: 2px 12px; margin-bottom: 4px; }
+        html.touch .scoreboard-row { margin-bottom: 4px; }
+        html.touch #ending-canvas { height: 70px; max-width: 180px; margin-bottom: 4px; }
+        html.touch #bonus-banner { font-size: 0.8rem; padding: 4px 14px; top: 8px; }
+
+        html.touch #touch-controls { display: block; }
+
+        #joystick-zone, #jump-btn {
+            position: fixed;
+            bottom: calc(10px + env(safe-area-inset-bottom));
+            z-index: 40;
+            touch-action: none;
+            -webkit-user-select: none;
+            user-select: none;
+        }
+
+        #joystick-zone {
+            left: calc(8px + env(safe-area-inset-left));
+            width: 112px;
+            height: 112px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.55);
+            border: 3px solid #ff9ec9;
+            box-shadow: 0 4px 12px rgba(214, 70, 138, 0.25);
+        }
+
+        #joystick-knob {
+            position: absolute;
+            left: 50%;
+            top: 50%;
+            width: 56px;
+            height: 56px;
+            margin: -28px 0 0 -28px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #ff85b3, #e03e88);
+            border: 3px solid #fff;
+            box-shadow: 0 3px 8px rgba(214, 51, 132, 0.4);
+            pointer-events: none;
+        }
+
+        #jump-btn {
+            right: calc(14px + env(safe-area-inset-right));
+            bottom: calc(76px + env(safe-area-inset-bottom));
+            width: 88px;
+            height: 88px;
+            border-radius: 50%;
+            border: 3px solid #fff;
+            background: linear-gradient(135deg, #ffb347, #ff6fa5);
+            color: #fff;
+            font-size: 1rem;
+            font-weight: 900;
+            font-family: inherit;
+            box-shadow: 0 4px 12px rgba(214, 51, 132, 0.4);
+        }
+        #jump-btn.pressed { transform: scale(0.93); filter: brightness(1.1); }
+
+        #rotate-notice {
+            position: fixed;
+            inset: 0;
+            z-index: 100;
+            background: #ffe4f2;
+            color: #c23b7a;
+            font-size: 1.2rem;
+            font-weight: 900;
+            text-align: center;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+        }
+        @media (orientation: portrait) {
+            html.touch #rotate-notice { display: flex; }
+        }
+    </style>
+<style id="compact-touch-ui">
+html.touch #hud-bar { zoom: 0.72; }
+html.touch #canvas-stage {
+    --stage-h: calc(100dvh - 44px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    width: min(calc(100vw - 312px - env(safe-area-inset-left) - env(safe-area-inset-right)), calc(var(--stage-h) * 1000 / 620));
+    align-self: flex-start;
+    margin-left: 104px;
+}
+#joystick-zone { width: 92px; height: 92px; }
+#joystick-knob { width: 46px; height: 46px; margin: -23px 0 0 -23px; }
+#jump-btn { width: 68px; height: 68px; font-size: 0.85rem; }
+</style>
+</head>
+<body>
+
+    <div id="game-wrapper">
+        <!-- 상단 HUD 바 -->
+        <header id="hud-bar">
+            <div class="hud-group">
+                <div id="player-badge" class="player-badge gong">
+                    <span>🍓</span>
+                    <span id="current-player-label">1라운드: 공여주</span>
+                </div>
+                <div class="star-badge">
+                    <span>⭐</span>
+                    <span id="star-display">0</span>
+                </div>
+            </div>
+
+            <div class="timer-wrap">
+                <div class="timer-label">
+                    <span>⏱️ 남은 제한시간</span>
+                    <span id="timer-text">10.0초</span>
+                </div>
+                <div class="timer-track">
+                    <div id="timer-fill"></div>
+                </div>
+            </div>
+
+            <div class="hud-group">
+                <div class="bonus-pill" id="bonus-display">
+                    🎁 10개마다 +2 보너스 (0/10)
+                </div>
+                <button id="mute-btn" type="button">🔊 소리 켜짐</button>
+            </div>
+        </header>
+
+        <!-- 2D 게임 캔버스 무대 -->
+        <main id="canvas-stage">
+            <canvas id="gameCanvas"></canvas>
+
+            <!-- 보너스 달성 축하 배너 -->
+            <div id="bonus-banner">✨ 별 10개 달성! +2 보너스 별! ✨</div>
+
+            <!-- [1. 시작 화면 오버레이] -->
+            <section id="start-overlay" class="overlay-screen">
+                <div class="modal-card">
+                    <h1>👑 공여주와 룩공주의 10초 별 모으기 대결 💖</h1>
+                    <div class="story-box">
+                        공여주의 핑크빛 방에서 <strong>공여주</strong>와 <strong>룩공주</strong>가 티격태격 다투다<br>
+                        <strong>10초 별 모으기 대결</strong>을 펼치기로 했어요! 대결이 끝나면 다시 사이좋게 화해할까요?
+                    </div>
+                    <div class="rules-grid">
+                        <div class="rule-item">⏱️ <strong>10초 번갈아 대결</strong>: 1라운드는 <strong>공여주</strong>, 2라운드는 <strong>룩공주</strong> 순서로 각 10초씩 진행해요!</div>
+                        <div class="rule-item">⭐ <strong>별 모으기 & 보너스</strong>: 바닥의 별을 모으세요! 별 <strong>10개</strong>를 모을 때마다 <strong>+2 보너스 별</strong>이 들어와요!</div>
+                        <div class="rule-item">🌙 <strong>떨어지는 달 피하기</strong>: 위에서 떨어지는 달은 절대 모으면 안 돼요! (닿으면 <strong>-2 별</strong>)</div>
+                        <div class="rule-item">🪐 <strong>행성 점프 회피</strong>: 옆에서 날아오는 행성은 <strong><span class="pc-only">Space 점프</span><span class="touch-only">점프 버튼</span></strong>로 피하세요! (닿으면 <strong>-2 별</strong>)</div>
+                    </div>
+
+                    <!-- 선택 사항: 사용자 캐릭터 이미지 업로드 버튼 -->
+                    <div class="upload-row">
+                        <label class="upload-label" for="char-file-input">
+                            🍓 공여주 캐릭터 이미지 넣기 (선택)
+                        </label>
+                        <input type="file" id="char-file-input" accept="image/*" style="display: none;">
+                        <img id="char-preview-thumb" alt="업로드된 공여주 캐릭터 미리보기">
+                        <span id="upload-status">기본 귀여운 공여주 캐릭터 적용 중</span>
+                    </div>
+
+                    <button id="start-round1-btn" class="primary-btn" type="button">1라운드: 공여주 시작! ✨</button>
+                </div>
+            </section>
+
+            <!-- [2. 1라운드 종료 -> 2라운드 전환(중간) 화면 오버레이] -->
+            <section id="intermission-overlay" class="overlay-screen hidden">
+                <div class="modal-card">
+                    <h2>⏰ 1라운드 종료! 공여주 수고했어요! 🍓</h2>
+                    <div class="story-box">
+                        공여주가 10초 동안 열심히 반짝이는 별을 모았어요!<br>
+                        이제 다음 순서인 <strong>룩공주</strong>가 10초 동안 도전할 차례예요!
+                    </div>
+                    <div class="big-score-box">
+                        🍓 공여주의 기록: <span id="gong-intermission-score">0</span> ⭐
+                    </div>
+                    <div>
+                        <button id="start-round2-btn" class="primary-btn purple-btn" type="button">2라운드: 룩공주 차례 시작! 💜</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- [3. 최종 결과 및 화해 엔딩 화면 오버레이] -->
+            <section id="result-overlay" class="overlay-screen hidden">
+                <div class="modal-card">
+                    <h2>💖 대결 종료 & 달콤한 화해! 💖</h2>
+                    <div id="winner-banner" class="winner-banner">🏆 승자 발표!</div>
+
+                    <div class="scoreboard-row">
+                        <div id="gong-score-card" class="score-card gong-card">
+                            <div class="score-card-name">🍓 1라운드 공여주</div>
+                            <div class="score-card-val"><span id="final-gong-score">0</span> ⭐</div>
+                        </div>
+                        <div id="look-score-card" class="score-card look-card">
+                            <div class="score-card-name">💜 2라운드 룩공주</div>
+                            <div class="score-card-val"><span id="final-look-score">0</span> ⭐</div>
+                        </div>
+                    </div>
+
+                    <!-- 두 공주가 손을 맞잡고 웃는 화해 일러스트 -->
+                    <canvas id="ending-canvas" width="400" height="155"></canvas>
+
+                    <div id="reconcile-message" class="story-box">
+                        🍓 <strong>공여주</strong>: "아까 싸워서 미안해 룩공주야! 같이 게임하니까 너무 재밌다!"<br>
+                        💜 <strong>룩공주</strong>: "나도 미안해 공여주야! 우리 이제 싸우지 말고 최고의 단짝 하자!"
+                    </div>
+                    <button id="restart-btn" class="primary-btn" type="button">다시 대결하기 🌸</button>
+                </div>
+            </section>
+        </main>
+
+        <!-- 하단 PC 조작 안내 바 -->
+        <footer id="controls-bar">
+            <span><span class="key-cap">W</span> 앞으로</span>
+            <span><span class="key-cap">S</span> 뒤로</span>
+            <span><span class="key-cap">A</span> 왼쪽</span>
+            <span><span class="key-cap">D</span> 오른쪽</span>
+            <span><span class="key-cap">Space</span> 점프 (옆에서 날아오는 행성 피하기!)</span>
+        </footer>
+    </div>
+
+    <div id="touch-controls">
+        <div id="joystick-zone"><div id="joystick-knob"></div></div>
+        <button id="jump-btn" type="button">점프</button>
+    </div>
+    <div id="rotate-notice">📱 휴대폰을 가로로 돌려 주세요</div>
+
+    <script>
+        /* =========================================================================
+           공여주와 룩공주의 10초 별 모으기 대결 - 2D HTML5 Canvas 아케이드 게임
+           순수 HTML, CSS, JavaScript로 작성 (PC 실행 최적화, 정확한 10초 타이머)
+        ========================================================================= */
+
+        // 1. 캔버스 논리 해상도 및 바닥 이동 가능 경계 설정
+        const LOGICAL_WIDTH = 1000;
+        const LOGICAL_HEIGHT = 620;
+        const FLOOR_TOP = 285;
+        const FLOOR_BOTTOM = 590;
+        const FLOOR_LEFT = 50;
+        const FLOOR_RIGHT = 950;
+        const ROUND_DURATION = 10.0; // 각 플레이어 제한시간 정확히 10.0초
+        const ACTIVE_STARS_COUNT = 6; // 화면에 동시에 유지되는 별 개수 (10초 동안 10개+ 수집 가능)
+
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // HUD 및 오버레이 DOM 참조
+        const playerBadge = document.getElementById('player-badge');
+        const currentPlayerLabel = document.getElementById('current-player-label');
+        const starDisplay = document.getElementById('star-display');
+        const timerText = document.getElementById('timer-text');
+        const timerFill = document.getElementById('timer-fill');
+        const bonusDisplay = document.getElementById('bonus-display');
+        const bonusBanner = document.getElementById('bonus-banner');
+        const muteBtn = document.getElementById('mute-btn');
+
+        const startOverlay = document.getElementById('start-overlay');
+        const intermissionOverlay = document.getElementById('intermission-overlay');
+        const resultOverlay = document.getElementById('result-overlay');
+
+        const startRound1Btn = document.getElementById('start-round1-btn');
+        const startRound2Btn = document.getElementById('start-round2-btn');
+        const restartBtn = document.getElementById('restart-btn');
+
+        const gongIntermissionScoreEl = document.getElementById('gong-intermission-score');
+        const finalGongScoreEl = document.getElementById('final-gong-score');
+        const finalLookScoreEl = document.getElementById('final-look-score');
+        const gongScoreCard = document.getElementById('gong-score-card');
+        const lookScoreCard = document.getElementById('look-score-card');
+        const winnerBanner = document.getElementById('winner-banner');
+        const reconcileMessage = document.getElementById('reconcile-message');
+
+        const charFileInput = document.getElementById('char-file-input');
+        const uploadStatus = document.getElementById('upload-status');
+        const charPreviewThumb = document.getElementById('char-preview-thumb');
+
+        // =========================================================================
+        // 2. Web Audio API 합성 사운드 효과 (외부 오디오 파일 불필요)
+        // =========================================================================
+        let audioCtx = null;
+        let isMuted = false;
+
+        function initAudio() {
+            if (!audioCtx) {
+                const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+                if (AudioContextClass) {
+                    audioCtx = new AudioContextClass();
+                }
+            }
+            if (audioCtx && audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        function playTone(freq, duration, type = 'sine', volume = 0.12, slideToFreq = null, delay = 0) {
+            if (isMuted || !audioCtx) return;
+            try {
+                const now = audioCtx.currentTime + delay;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, now);
+                if (slideToFreq) {
+                    osc.frequency.exponentialRampToValueAtTime(slideToFreq, now + duration);
+                }
+                gain.gain.setValueAtTime(volume, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(now);
+                osc.stop(now + duration);
+            } catch (e) {
+                // 오디오 재생 제한 시 안전하게 무시
+            }
+        }
+
+        const SoundFX = {
+            jump() {
+                playTone(350, 0.16, 'triangle', 0.14, 740);
+            },
+            star() {
+                playTone(880, 0.11, 'sine', 0.13);
+                playTone(1318, 0.16, 'sine', 0.12, null, 0.05);
+            },
+            bonus() {
+                // +2 보너스 별 달성 팡파레
+                [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, idx) => {
+                    playTone(f, 0.2, 'triangle', 0.14, null, idx * 0.055);
+                });
+            },
+            hit() {
+                // 장애물 충돌음
+                playTone(290, 0.22, 'sawtooth', 0.10, 110);
+                playTone(210, 0.2, 'triangle', 0.12, 90, 0.04);
+            },
+            dodge() {
+                playTone(680, 0.09, 'sine', 0.08, 1020);
+            },
+            tick() {
+                // 마지막 3초 카운트다운 똑딱음
+                playTone(920, 0.07, 'square', 0.05);
+            },
+            roundEnd() {
+                playTone(659.25, 0.15, 'triangle', 0.13, null, 0);
+                playTone(523.25, 0.25, 'triangle', 0.13, null, 0.14);
+            },
+            victory() {
+                // 최종 결과 및 화해 엔딩 멜로디
+                const notes = [523.25, 659.25, 783.99, 1046.5, 987.77, 1046.5, 1318.5];
+                const times = [0, 0.1, 0.2, 0.32, 0.48, 0.6, 0.74];
+                notes.forEach((n, i) => playTone(n, 0.26, 'triangle', 0.14, null, times[i]));
+            }
+        };
+
+        // =========================================================================
+        // 3. 게임 상태 및 엔티티 데이터
+        // =========================================================================
+        // 게임 상태: 'START' | 'PLAYING_R1' | 'INTERMISSION' | 'PLAYING_R2' | 'RESULT'
+        let gameState = 'START';
+        let currentTurn = 1; // 1: 공여주, 2: 룩공주
+
+        let gongScore = 0;       // 1라운드 공여주 최종 별 점수
+        let lookScore = 0;       // 2라운드 룩공주 최종 별 점수
+        let currentStars = 0;    // 현재 라운드 보유 별 개수
+        let collectedCount = 0;  // 현재 라운드 직접 수집한 별 누적 수 (10개마다 +2 보너스 계산)
+        let timeLeft = ROUND_DURATION; // 남은 시간 (초)
+        let lastTickSecond = 4;  // 카운트다운 효과음용
+
+        let globalTime = 0;      // 애니메이션 시간 누적 (초)
+        let lastFrameTime = 0;   // 델타 타임 계산용 타임스탬프
+        let bonusBannerTimer = 0;
+
+        // 사용자가 업로드한 공여주 커스텀 이미지
+        let customCharImage = null;
+
+        // 플레이어 객체 (1라운드 공여주 / 2라운드 룩공주 공용 제어)
+        const player = {
+            x: 500,
+            y: 470,
+            z: 0,               // 점프 높이 (px)
+            vz: 0,              // 수직 점프 속도 (px/sec)
+            speed: 375,         // 10초 동안 신나게 별을 모을 수 있는 경쾌한 이동 속도 (px/sec)
+            facing: 1,          // 1: 오른쪽, -1: 왼쪽
+            walkPhase: 0,
+            invincibleTimer: 0, // 피격 후 무적 시간 (초)
+            isMoving: false
+        };
+
+        // 방 뒤쪽에서 응원/장난치는 상대 공주 상태
+        const spectator = {
+            x: 500,
+            y: 235,
+            speech: '흥! 내가 더 많이 모을 거야!',
+            speechTimer: 0
+        };
+
+        // 동적 오브젝트 배열
+        let stars = [];
+        let fallingMoons = [];
+        let flyingPlanets = [];
+        let particles = [];
+        let floatingTexts = [];
+
+        // 랜덤 장애물 스폰 타이머 (초 단위)
+        let moonSpawnTimer = 1.0;
+        let planetSpawnTimer = 1.4;
+
+        // 키보드 입력 상태
+        const keys = { w: false, s: false, a: false, d: false };
+
+        // 대리석 바닥 마블링 결(고정 패턴으로 매 프레임 깜빡임 방지)
+        const marbleVeins = [];
+        for (let i = 0; i < 16; i++) {
+            const pts = [];
+            let vx = (i * 73) % LOGICAL_WIDTH;
+            let vy = FLOOR_TOP + ((i * 59) % (LOGICAL_HEIGHT - FLOOR_TOP));
+            pts.push({ x: vx, y: vy });
+            for (let j = 0; j < 4; j++) {
+                vx += ((i * 19 + j * 41) % 120) - 55;
+                vy += ((i * 23 + j * 31) % 60) - 25;
+                pts.push({ x: vx, y: vy });
+            }
+            marbleVeins.push(pts);
+        }
+
+        // =========================================================================
+        // 4. 캔버스 반응형 DPI 리사이즈
+        // =========================================================================
+        function resizeCanvas() {
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            canvas.width = LOGICAL_WIDTH * dpr;
+            canvas.height = LOGICAL_HEIGHT * dpr;
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+
+        // =========================================================================
+        // 5. 라운드 시작 / 종료 / 결과 전환 로직
+        // =========================================================================
+        function setupRound(turnNumber) {
+            currentTurn = turnNumber;
+            currentStars = 0;
+            collectedCount = 0;
+            timeLeft = ROUND_DURATION;
+            lastTickSecond = 4;
+            bonusBannerTimer = 0;
+            bonusBanner.classList.remove('show');
+
+            // 플레이어 중앙 배치 및 상태 초기화
+            player.x = 500;
+            player.y = 470;
+            player.z = 0;
+            player.vz = 0;
+            player.facing = 1;
+            player.invincibleTimer = 0;
+            player.isMoving = false;
+
+            // 키 입력 잔류 방지
+            keys.w = keys.s = keys.a = keys.d = false;
+
+            // 뒤쪽 관전 공주 대사 설정
+            spectator.speech = (turnNumber === 1)
+                ? '흥! 공여주야, 10초 안에 몇 개나 모으나 보자!'
+                : '룩공주야, 내 기록을 이길 수 있을까~?';
+            spectator.speechTimer = 3.2;
+
+            // 오브젝트 초기화 및 별 6개 즉시 생성
+            stars = [];
+            fallingMoons = [];
+            flyingPlanets = [];
+            particles = [];
+            floatingTexts = [];
+
+            for (let i = 0; i < ACTIVE_STARS_COUNT; i++) {
+                spawnStar();
+            }
+
+            // 첫 장애물 랜덤 스폰 타이머 설정 (초)
+            moonSpawnTimer = 0.7 + Math.random() * 0.7;
+            planetSpawnTimer = 1.1 + Math.random() * 0.8;
+
+            // 상단 HUD 플레이어 배지 테마 전환
+            if (turnNumber === 1) {
+                playerBadge.className = 'player-badge gong';
+                playerBadge.innerHTML = '<span>🍓</span><span id="current-player-label">1라운드: 공여주</span>';
+            } else {
+                playerBadge.className = 'player-badge look';
+                playerBadge.innerHTML = '<span>💜</span><span id="current-player-label">2라운드: 룩공주</span>';
+            }
+
+            updateHUD();
+        }
+
+        function startRound1() {
+            initAudio();
+            gongScore = 0;
+            lookScore = 0;
+            setupRound(1);
+            gameState = 'PLAYING_R1';
+            startOverlay.classList.add('hidden');
+            intermissionOverlay.classList.add('hidden');
+            resultOverlay.classList.add('hidden');
+            SoundFX.star();
+        }
+
+        function startRound2() {
+            initAudio();
+            setupRound(2);
+            gameState = 'PLAYING_R2';
+            intermissionOverlay.classList.add('hidden');
+            SoundFX.star();
+        }
+
+        function finishCurrentRound() {
+            if (gameState === 'PLAYING_R1') {
+                gongScore = currentStars;
+                gameState = 'INTERMISSION';
+                SoundFX.roundEnd();
+                gongIntermissionScoreEl.textContent = gongScore;
+                intermissionOverlay.classList.remove('hidden');
+            } else if (gameState === 'PLAYING_R2') {
+                lookScore = currentStars;
+                gameState = 'RESULT';
+                SoundFX.victory();
+                showFinalResult();
+            }
+        }
+
+        function showFinalResult() {
+            finalGongScoreEl.textContent = gongScore;
+            finalLookScoreEl.textContent = lookScore;
+
+            gongScoreCard.classList.remove('winner-highlight');
+            lookScoreCard.classList.remove('winner-highlight');
+
+            if (gongScore > lookScore) {
+                winnerBanner.textContent = '👑 공여주 승리! (축하해요!)';
+                gongScoreCard.classList.add('winner-highlight');
+                reconcileMessage.innerHTML =
+                    '🍓 <strong>공여주</strong>: "내가 이겼지만, 룩공주도 정말 잘했어! 이제 싸우지 말고 같이 놀자!"<br>' +
+                    '💜 <strong>룩공주</strong>: "우와, 공여주 대단해! 아까 화내서 미안해, 우리 화해하자!"';
+            } else if (lookScore > gongScore) {
+                winnerBanner.textContent = '👑 룩공주 승리! (축하해요!)';
+                lookScoreCard.classList.add('winner-highlight');
+                reconcileMessage.innerHTML =
+                    '💜 <strong>룩공주</strong>: "야호! 내가 이겼다~ 그래도 공여주랑 대결하니까 진짜 재밌었어!"<br>' +
+                    '🍓 <strong>공여주</strong>: "룩공주 정말 빠르다! 아까 다퉈서 미안해, 이제 최고의 단짝 하자!"';
+            } else {
+                winnerBanner.textContent = '🤝 무승부! 둘 다 최고의 공주님!';
+                gongScoreCard.classList.add('winner-highlight');
+                lookScoreCard.classList.add('winner-highlight');
+                reconcileMessage.innerHTML =
+                    '🍓 <strong>공여주</strong>: "우와, 똑같은 점수라니! 역시 우린 마음이 잘 통하나 봐!"<br>' +
+                    '💜 <strong>룩공주</strong>: "맞아! 아까 다툰 건 잊고 이제 같이 별 보러 가자!"';
+            }
+
+            resultOverlay.classList.remove('hidden');
+            drawEndingIllustration();
+        }
+
+        // HUD UI 갱신
+        function updateHUD() {
+            starDisplay.textContent = currentStars;
+            const displayTime = Math.max(0, timeLeft).toFixed(1);
+            timerText.textContent = `${displayTime}초`;
+
+            const pct = Math.max(0, Math.min(100, (timeLeft / ROUND_DURATION) * 100));
+            timerFill.style.width = `${pct}%`;
+            if (timeLeft <= 3.0) {
+                timerFill.classList.add('urgent');
+            } else {
+                timerFill.classList.remove('urgent');
+            }
+
+            bonusDisplay.textContent = `🎁 10개마다 +2 보너스 (${collectedCount % 10}/10)`;
+        }
+
+        function triggerBonusBanner() {
+            bonusBanner.classList.add('show');
+            bonusBannerTimer = 1.9; // 약 1.9초 유지
+        }
+
+        // =========================================================================
+        // 6. 엔티티 생성 (별, 떨어지는 달, 날아오는 행성, 파티클, 플로팅 텍스트)
+        // =========================================================================
+        function spawnStar() {
+            let sx, sy, safe;
+            let tries = 0;
+            do {
+                sx = FLOOR_LEFT + 35 + Math.random() * (FLOOR_RIGHT - FLOOR_LEFT - 70);
+                sy = FLOOR_TOP + 25 + Math.random() * (FLOOR_BOTTOM - FLOOR_TOP - 45);
+                const distPlayer = Math.hypot(sx - player.x, sy - player.y);
+                let tooCloseToStar = false;
+                for (let i = 0; i < stars.length; i++) {
+                    if (Math.hypot(sx - stars[i].x, sy - stars[i].y) < 68) {
+                        tooCloseToStar = true;
+                        break;
+                    }
+                }
+                safe = distPlayer > 85 && !tooCloseToStar;
+                tries++;
+            } while (!safe && tries < 20);
+
+            stars.push({
+                x: sx,
+                y: sy,
+                phase: Math.random() * Math.PI * 2,
+                scale: 0.15
+            });
+        }
+
+        // 위에서 떨어지는 달 (랜덤 시간, 랜덤 X/Y 바닥 목표 위치)
+        function spawnFallingMoon() {
+            const targetX = FLOOR_LEFT + 35 + Math.random() * (FLOOR_RIGHT - FLOOR_LEFT - 70);
+            const targetY = FLOOR_TOP + 22 + Math.random() * (FLOOR_BOTTOM - FLOOR_TOP - 38);
+            fallingMoons.push({
+                x: targetX,
+                y: targetY,
+                z: 490,
+                fallSpeed: 230 + Math.random() * 115, // px/sec
+                rotation: Math.random() * Math.PI * 2,
+                rotSpeed: (Math.random() - 0.5) * 4.5,
+                hitChecked: false
+            });
+        }
+
+        // 옆에서 날아오는 행성 (랜덤 시간, 왼쪽 또는 오른쪽 끝에서 바닥 높이로 비행)
+        function spawnFlyingPlanet() {
+            const fromLeft = Math.random() < 0.5;
+            // 플레이어 근처 레인이나 랜덤 레인으로 날아와 점프의 재미를 높임
+            const laneY = (Math.random() < 0.45)
+                ? Math.max(FLOOR_TOP + 28, Math.min(FLOOR_BOTTOM - 32, player.y + (Math.random() - 0.5) * 70))
+                : FLOOR_TOP + 28 + Math.random() * (FLOOR_BOTTOM - FLOOR_TOP - 55);
+
+            const palette = [
+                { body: '#9b87f5', ring: '#ff9ec9', stripe: '#c4b5fd' },
+                { body: '#7dd3fc', ring: '#fde047', stripe: '#bae6fd' },
+                { body: '#f472b6', ring: '#a5f3fc', stripe: '#fbcfe8' }
+            ];
+            const style = palette[Math.floor(Math.random() * palette.length)];
+
+            flyingPlanets.push({
+                fromLeft,
+                x: fromLeft ? -45 : LOGICAL_WIDTH + 45,
+                y: laneY,
+                speed: (fromLeft ? 1 : -1) * (310 + Math.random() * 130), // px/sec
+                warningTimer: 0.55, // 0.55초간 가장자리 경고 아이콘 표시
+                style,
+                dodged: false,
+                hitPlayer: false
+            });
+        }
+
+        function spawnParticles(x, y, color, count = 12) {
+            for (let i = 0; i < count; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const spd = 85 + Math.random() * 230;
+                particles.push({
+                    x,
+                    y,
+                    vx: Math.cos(angle) * spd,
+                    vy: Math.sin(angle) * spd - 90,
+                    size: 3 + Math.random() * 5,
+                    color,
+                    life: 0.45 + Math.random() * 0.35,
+                    maxLife: 0.8,
+                    shape: Math.random() < 0.55 ? 'star' : 'circle'
+                });
+            }
+        }
+
+        function addFloatingText(x, y, text, color = '#ff4d94') {
+            floatingTexts.push({
+                x,
+                y,
+                text,
+                color,
+                life: 0.95,
+                maxLife: 0.95
+            });
+        }
+
+        // =========================================================================
+        // 7. 메인 게임 로직 업데이트 (델타 타임 dt 초 단위 기반)
+        // =========================================================================
+        function update(dt) {
+            globalTime += dt;
+
+            const isPlaying = (gameState === 'PLAYING_R1' || gameState === 'PLAYING_R2');
+            if (!isPlaying) {
+                updateParticlesAndTexts(dt);
+                return;
+            }
+
+            // 1) 10초 제한시간 카운트다운 처리
+            timeLeft -= dt;
+            if (timeLeft <= 3.0 && timeLeft > 0) {
+                const secCeil = Math.ceil(timeLeft);
+                if (secCeil < lastTickSecond) {
+                    lastTickSecond = secCeil;
+                    SoundFX.tick();
+                }
+            }
+            if (timeLeft <= 0) {
+                timeLeft = 0;
+                updateHUD();
+                finishCurrentRound();
+                return;
+            }
+            updateHUD();
+
+            // 2) 플레이어 이동 (W: 앞으로, S: 뒤로, A: 왼쪽, D: 오른쪽)
+            let dx = 0;
+            let dy = 0;
+            if (keys.w) dy -= 1;
+            if (keys.s) dy += 1;
+            if (keys.a) dx -= 1;
+            if (keys.d) dx += 1;
+
+            player.isMoving = (dx !== 0 || dy !== 0);
+            if (player.isMoving) {
+                const len = Math.hypot(dx, dy);
+                player.x += (dx / len) * player.speed * dt;
+                player.y += (dy / len) * (player.speed * 0.84) * dt;
+                if (dx < 0) player.facing = -1;
+                if (dx > 0) player.facing = 1;
+                player.walkPhase += dt * 16;
+            }
+
+            // 바닥 영역 안으로 이동 제한
+            player.x = Math.max(FLOOR_LEFT, Math.min(FLOOR_RIGHT, player.x));
+            player.y = Math.max(FLOOR_TOP, Math.min(FLOOR_BOTTOM, player.y));
+
+            // 3) 점프 포물선 물리 (Space 키)
+            if (player.z > 0 || player.vz > 0) {
+                player.z += player.vz * dt;
+                player.vz -= 2550 * dt; // 경쾌한 중력 가속도
+                if (player.z <= 0) {
+                    player.z = 0;
+                    player.vz = 0;
+                }
+            }
+
+            // 피격 후 무적 시간 감소
+            if (player.invincibleTimer > 0) {
+                player.invincibleTimer = Math.max(0, player.invincibleTimer - dt);
+            }
+
+            // 보너스 배너 및 관전 공주 말풍선 타이머
+            if (bonusBannerTimer > 0) {
+                bonusBannerTimer -= dt;
+                if (bonusBannerTimer <= 0) {
+                    bonusBanner.classList.remove('show');
+                }
+            }
+            if (spectator.speechTimer > 0) {
+                spectator.speechTimer -= dt;
+            }
+
+            // 4) 별(보상) 업데이트 및 획득 판정
+            for (let i = stars.length - 1; i >= 0; i--) {
+                const s = stars[i];
+                s.phase += dt * 5;
+                if (s.scale < 1) s.scale = Math.min(1, s.scale + dt * 5.5);
+
+                const dist = Math.hypot(player.x - s.x, (player.y - s.y) * 1.15);
+                if (dist < 46 && player.z < 72) {
+                    stars.splice(i, 1);
+                    currentStars += 1;
+                    collectedCount += 1;
+                    SoundFX.star();
+                    spawnParticles(s.x, s.y - 18, '#ffd166', 12);
+                    addFloatingText(s.x, s.y - 46, '+1 ⭐', '#ff8c00');
+
+                    // [필수 보상 규칙] 별 10개 획득할 때마다 별 2개 추가 보너스!
+                    if (collectedCount % 10 === 0) {
+                        currentStars += 2;
+                        SoundFX.bonus();
+                        triggerBonusBanner();
+                        spawnParticles(player.x, player.y - player.z - 42, '#ff66b2', 24);
+                        spawnParticles(player.x, player.y - player.z - 42, '#ffe066', 20);
+                        addFloatingText(player.x, player.y - player.z - 96, '+2 보너스 별! ✨', '#e60073');
+                    }
+
+                    updateHUD();
+                    spawnStar(); // 즉시 새 별 보충 (항상 6개 유지)
+                }
+            }
+
+            // 5) 위에서 떨어지는 달(장애물) 스폰 및 충돌 판정
+            moonSpawnTimer -= dt;
+            if (moonSpawnTimer <= 0) {
+                spawnFallingMoon();
+                moonSpawnTimer = 0.85 + Math.random() * 1.05; // 랜덤 간격 (초)
+            }
+
+            for (let i = fallingMoons.length - 1; i >= 0; i--) {
+                const m = fallingMoons[i];
+                m.z -= m.fallSpeed * dt;
+                m.rotation += m.rotSpeed * dt;
+
+                // 달이 플레이어 높이에 도달했을 때 닿으면 별 2개 잃음 (절대 모으면 안 됨!)
+                if (!m.hitChecked && m.z <= player.z + 44 && m.z >= player.z - 26) {
+                    const dist = Math.hypot(player.x - m.x, (player.y - m.y) * 1.25);
+                    if (dist < 38) {
+                        m.hitChecked = true;
+                        applyPenalty();
+                        spawnParticles(m.x, m.y - m.z, '#c084fc', 14);
+                        fallingMoons.splice(i, 1);
+                        continue;
+                    }
+                }
+
+                // 바닥 착지 시 소멸
+                if (m.z <= 0) {
+                    spawnParticles(m.x, m.y, '#e9d5ff', 7);
+                    fallingMoons.splice(i, 1);
+                }
+            }
+
+            // 6) 옆에서 날아오는 행성(장애물) 스폰 및 점프 회피/충돌 판정
+            planetSpawnTimer -= dt;
+            if (planetSpawnTimer <= 0) {
+                spawnFlyingPlanet();
+                planetSpawnTimer = 1.25 + Math.random() * 1.25; // 랜덤 간격 (초)
+            }
+
+            for (let i = flyingPlanets.length - 1; i >= 0; i--) {
+                const p = flyingPlanets[i];
+                if (p.warningTimer > 0) {
+                    p.warningTimer -= dt;
+                    continue;
+                }
+
+                p.x += p.speed * dt;
+
+                const dxPlanet = Math.abs(player.x - p.x);
+                const dyPlanet = Math.abs(player.y - p.y);
+
+                if (!p.hitPlayer && dxPlanet < 38 && dyPlanet < 28) {
+                    // 점프 높이(z >= 38)로 뛰어넘으면 행성 회피 성공!
+                    if (player.z >= 38) {
+                        if (!p.dodged) {
+                            p.dodged = true;
+                            SoundFX.dodge();
+                            addFloatingText(player.x, player.y - player.z - 84, '점프 회피! ✨', '#0ea5e9');
+                        }
+                    } else {
+                        // 점프로 피하지 못해 충돌 -> 별 2개 잃음
+                        p.hitPlayer = true;
+                        applyPenalty();
+                        spawnParticles(p.x, p.y - 22, p.style.body, 16);
+                    }
+                }
+
+                if ((p.fromLeft && p.x > LOGICAL_WIDTH + 85) || (!p.fromLeft && p.x < -85)) {
+                    flyingPlanets.splice(i, 1);
+                }
+            }
+
+            // 7) 파티클 & 플로팅 텍스트 업데이트
+            updateParticlesAndTexts(dt);
+        }
+
+        // 장애물 충돌 시 별 2개 차감 (최소 0) 및 짧은 무적 시간 부여
+        function applyPenalty() {
+            if (player.invincibleTimer > 0) return;
+            currentStars = Math.max(0, currentStars - 2);
+            player.invincibleTimer = 1.0; // 1초간 깜빡이며 중복 피격 방지
+            SoundFX.hit();
+            updateHUD();
+            addFloatingText(player.x, player.y - player.z - 76, '-2 ⭐', '#e11d48');
+
+            spectator.speech = (currentTurn === 1) ? '앗! 달이랑 행성 조심해~!' : '어이쿠! 점프로 피해야지~!';
+            spectator.speechTimer = 1.8;
+        }
+
+        function updateParticlesAndTexts(dt) {
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const pt = particles[i];
+                pt.x += pt.vx * dt;
+                pt.y += pt.vy * dt;
+                pt.vy += 420 * dt;
+                pt.life -= dt;
+                if (pt.life <= 0) particles.splice(i, 1);
+            }
+
+            for (let i = floatingTexts.length - 1; i >= 0; i--) {
+                const ft = floatingTexts[i];
+                ft.y -= 68 * dt;
+                ft.life -= dt;
+                if (ft.life <= 0) floatingTexts.splice(i, 1);
+            }
+        }
+
+        // =========================================================================
+        // 8. 2D 캔버스 렌더링 (공여주의 방 배경 + 캐릭터 + 보상/장애물)
+        // =========================================================================
+        function draw() {
+            ctx.clearRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+
+            // 1) 공여주의 핑크빛 방 2D 상세 배경 그리기
+            drawRoomBackground();
+
+            // 2) 뒤쪽에서 지켜보는 상대 공주 그리기
+            drawSpectatorPrincess();
+
+            // 3) 떨어지는 달의 바닥 경고 그림자
+            fallingMoons.forEach(drawMoonShadow);
+
+            // 4) Y좌표(깊이) 정렬을 통해 자연스러운 2.5D 원근감 표현
+            const renderList = [];
+            stars.forEach(s => renderList.push({ y: s.y, drawFn: () => drawStarItem(s) }));
+            flyingPlanets.forEach(p => renderList.push({ y: p.y, drawFn: () => drawFlyingPlanet(p) }));
+            fallingMoons.forEach(m => renderList.push({ y: m.y, drawFn: () => drawFallingMoon(m) }));
+            renderList.push({ y: player.y, drawFn: () => drawActivePlayer() });
+
+            renderList.sort((a, b) => a.y - b.y);
+            renderList.forEach(item => item.drawFn());
+
+            // 5) 파티클 및 떠오르는 텍스트
+            drawParticles();
+            drawFloatingTexts();
+        }
+
+        // -------------------------------------------------------------------------
+        // 8-1. 공여주의 방 2D 배경 (핑크/흰색 줄무늬 벽지, 대리석 바닥, 큰 커튼 2인용 침대,
+        //      침대 아래 핑크색 리본 모양 카펫, 고급 화장대와 조명 거울, 꿈나라 액자)
+        // -------------------------------------------------------------------------
+        function drawRoomBackground() {
+            // [1] 핑크색과 흰색 세로 줄무늬 벽지
+            const stripeW = 40;
+            for (let x = 0; x < LOGICAL_WIDTH; x += stripeW) {
+                ctx.fillStyle = ((x / stripeW) % 2 === 0) ? '#ffd1e3' : '#fff9fc';
+                ctx.fillRect(x, 0, stripeW, FLOOR_TOP);
+            }
+
+            // 상단 핑크 몰딩 & 하단 화이트 걸레받이
+            ctx.fillStyle = '#ff9ec9';
+            ctx.fillRect(0, 0, LOGICAL_WIDTH, 14);
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, FLOOR_TOP - 16, LOGICAL_WIDTH, 16);
+            ctx.fillStyle = '#ffb3d9';
+            ctx.fillRect(0, FLOOR_TOP - 19, LOGICAL_WIDTH, 4);
+
+            // [2] 대리석 바닥 (광택 그라데이션 + 원근 타일선 + 은은한 마블링 결)
+            const floorGrad = ctx.createLinearGradient(0, FLOOR_TOP, 0, LOGICAL_HEIGHT);
+            floorGrad.addColorStop(0, '#fff5f9');
+            floorGrad.addColorStop(0.5, '#ffffff');
+            floorGrad.addColorStop(1, '#ffeef6');
+            ctx.fillStyle = floorGrad;
+            ctx.fillRect(0, FLOOR_TOP, LOGICAL_WIDTH, LOGICAL_HEIGHT - FLOOR_TOP);
+
+            ctx.strokeStyle = 'rgba(235, 175, 205, 0.35)';
+            ctx.lineWidth = 1.5;
+            for (let y = FLOOR_TOP + 45; y < LOGICAL_HEIGHT; y += 55) {
+                ctx.beginPath();
+                ctx.moveTo(0, y);
+                ctx.lineTo(LOGICAL_WIDTH, y);
+                ctx.stroke();
+            }
+            for (let i = -2; i <= 12; i++) {
+                const topX = i * 95;
+                const botX = 500 + (topX - 500) * 1.45;
+                ctx.beginPath();
+                ctx.moveTo(topX, FLOOR_TOP);
+                ctx.lineTo(botX, LOGICAL_HEIGHT);
+                ctx.stroke();
+            }
+
+            ctx.strokeStyle = 'rgba(225, 180, 200, 0.28)';
+            ctx.lineWidth = 2;
+            marbleVeins.forEach(pts => {
+                ctx.beginPath();
+                ctx.moveTo(pts[0].x, pts[0].y);
+                for (let j = 1; j < pts.length; j++) {
+                    ctx.lineTo(pts[j].x, pts[j].y);
+                }
+                ctx.stroke();
+            });
+
+            // [3] 중앙 벽면: 파스텔 핑크 꿈나라 놀이공원 액자 (구름, 별, 성, 관람차)
+            drawDreamlandPainting(395, 34, 210, 128);
+
+            // [4] 왼쪽 뒤편: 큰 커튼이 달린 2인용 캐노피 침대
+            drawCanopyBed(42, 42);
+
+            // [5] 침대 아래쪽 바닥: 핑크색 리본 모양 카펫
+            drawRibbonCarpet(185, 338);
+
+            // [6] 오른쪽 뒤편: 고급진 화장대와 할리우드 조명이 달린 거울
+            drawLuxuryVanity(735, 56);
+        }
+
+        // 중앙 벽면 '꿈나라' 액자
+        function drawDreamlandPainting(x, y, w, h) {
+            ctx.save();
+            ctx.fillStyle = '#ffd166';
+            roundRect(ctx, x - 8, y - 8, w + 16, h + 16, 12);
+            ctx.fill();
+            ctx.strokeStyle = '#e09f3e';
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+
+            // 파스텔 우주 하늘
+            const sky = ctx.createLinearGradient(x, y, x + w, y + h);
+            sky.addColorStop(0, '#d8b4f8');
+            sky.addColorStop(0.55, '#fbcfe8');
+            sky.addColorStop(1, '#fde68a');
+            ctx.fillStyle = sky;
+            ctx.fillRect(x, y, w, h);
+
+            // 반짝이는 작은 별들
+            ctx.fillStyle = '#fffbeb';
+            [[25, 22], [92, 18], [120, 35], [185, 24], [75, 42]].forEach(([sx, sy]) => {
+                ctx.beginPath();
+                ctx.arc(x + sx, y + sy, 2.2, 0, Math.PI * 2);
+                ctx.fill();
+            });
+
+            // 미니 관람차
+            ctx.strokeStyle = '#f472b6';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(x + 52, y + 60, 29, 0, Math.PI * 2);
+            ctx.stroke();
+            for (let a = 0; a < Math.PI * 2; a += Math.PI / 4) {
+                ctx.beginPath();
+                ctx.moveTo(x + 52, y + 60);
+                ctx.lineTo(x + 52 + Math.cos(a) * 29, y + 60 + Math.sin(a) * 29);
+                ctx.stroke();
+            }
+
+            // 미니 공주 성
+            ctx.fillStyle = '#f9a8d4';
+            ctx.fillRect(x + 135, y + 48, 46, 52);
+            ctx.fillStyle = '#ec4899';
+            ctx.beginPath();
+            ctx.moveTo(x + 130, y + 48);
+            ctx.lineTo(x + 158, y + 18);
+            ctx.lineTo(x + 186, y + 48);
+            ctx.fill();
+
+            // 몽글몽글 파스텔 구름
+            ctx.fillStyle = 'rgba(255, 245, 252, 0.92)';
+            for (let cx = x + 18; cx < x + w; cx += 34) {
+                ctx.beginPath();
+                ctx.arc(cx, y + h - 10, 20, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            ctx.restore();
+        }
+
+        // 큰 커튼이 달린 2인용 침대
+        function drawCanopyBed(x, y) {
+            ctx.save();
+            const bedW = 285;
+
+            ctx.fillStyle = 'rgba(210, 120, 160, 0.18)';
+            roundRect(ctx, x - 6, y + 235, bedW + 12, 32, 14);
+            ctx.fill();
+
+            // 뒤쪽 쉬폰 커튼
+            ctx.fillStyle = 'rgba(255, 214, 232, 0.72)';
+            ctx.fillRect(x + 14, y + 26, bedW - 28, 175);
+
+            // 아치형 핑크 헤드보드
+            ctx.fillStyle = '#ff85b3';
+            ctx.beginPath();
+            ctx.moveTo(x + 20, y + 195);
+            ctx.lineTo(x + 20, y + 115);
+            ctx.quadraticCurveTo(x + bedW / 2, y + 68, x + bedW - 20, y + 115);
+            ctx.lineTo(x + bedW - 20, y + 195);
+            ctx.closePath();
+            ctx.fill();
+            ctx.strokeStyle = '#ff5c9e';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+
+            // 2인용 베개 2개
+            ctx.fillStyle = '#fff9fc';
+            ctx.strokeStyle = '#ffb3d9';
+            ctx.lineWidth = 2;
+            roundRect(ctx, x + 38, y + 135, 92, 38, 14);
+            ctx.fill(); ctx.stroke();
+            roundRect(ctx, x + 154, y + 135, 92, 38, 14);
+            ctx.fill(); ctx.stroke();
+
+            // 매트리스 & 2인용 프릴 이불
+            ctx.fillStyle = '#ffffff';
+            roundRect(ctx, x + 12, y + 168, bedW - 24, 72, 12);
+            ctx.fill();
+            ctx.strokeStyle = '#ffc2df';
+            ctx.stroke();
+
+            ctx.fillStyle = '#ff9ec9';
+            roundRect(ctx, x + 12, y + 186, bedW - 24, 56, 12);
+            ctx.fill();
+
+            ctx.fillStyle = '#fff5fa';
+            for (let rx = x + 24; rx < x + bedW - 24; rx += 22) {
+                ctx.beginPath();
+                ctx.arc(rx, y + 186, 11, 0, Math.PI);
+                ctx.fill();
+            }
+
+            // 황금 침대 다리 및 캐노피 기둥
+            ctx.fillStyle = '#f4b942';
+            ctx.fillRect(x + 18, y + 240, 12, 18);
+            ctx.fillRect(x + bedW - 30, y + 240, 12, 18);
+
+            ctx.fillStyle = '#ffd166';
+            ctx.fillRect(x + 6, y + 20, 9, 232);
+            ctx.fillRect(x + bedW - 15, y + 20, 9, 232);
+
+            // 큰 흐르는 핑크 커튼 (좌/우)
+            const drawCurtain = (cx, isLeft) => {
+                ctx.fillStyle = 'rgba(255, 166, 206, 0.84)';
+                ctx.beginPath();
+                ctx.moveTo(cx, y + 24);
+                if (isLeft) {
+                    ctx.quadraticCurveTo(cx + 62, y + 85, cx + 22, y + 150);
+                    ctx.quadraticCurveTo(cx + 42, y + 205, cx + 32, y + 248);
+                    ctx.lineTo(cx - 12, y + 248);
+                    ctx.lineTo(cx - 8, y + 24);
+                } else {
+                    ctx.quadraticCurveTo(cx - 62, y + 85, cx - 22, y + 150);
+                    ctx.quadraticCurveTo(cx - 42, y + 205, cx - 32, y + 248);
+                    ctx.lineTo(cx + 12, y + 248);
+                    ctx.lineTo(cx + 8, y + 24);
+                }
+                ctx.closePath();
+                ctx.fill();
+                ctx.strokeStyle = '#ff85b3';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                ctx.fillStyle = '#ff4d94';
+                ctx.beginPath();
+                ctx.arc(isLeft ? cx + 16 : cx - 16, y + 150, 7, 0, Math.PI * 2);
+                ctx.fill();
+            };
+            drawCurtain(x + 12, true);
+            drawCurtain(x + bedW - 12, false);
+
+            // 캐노피 지붕 장식
+            ctx.fillStyle = '#ff7eb9';
+            ctx.beginPath();
+            ctx.moveTo(x - 6, y + 28);
+            ctx.quadraticCurveTo(x + bedW / 2, y - 18, x + bedW + 6, y + 28);
+            ctx.closePath();
+            ctx.fill();
+            ctx.strokeStyle = '#ffd166';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+
+            ctx.restore();
+        }
+
+        // 침대 아래 핑크색 리본 모양 카펫
+        function drawRibbonCarpet(cx, cy) {
+            ctx.save();
+            ctx.translate(cx, cy);
+
+            ctx.fillStyle = 'rgba(220, 100, 155, 0.16)';
+            ctx.beginPath();
+            ctx.ellipse(0, 6, 128, 44, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#ff7eb9';
+            ctx.strokeStyle = '#ff4d94';
+            ctx.lineWidth = 2.5;
+
+            // 리본 양갈래 꼬리
+            ctx.beginPath();
+            ctx.moveTo(-12, 8); ctx.lineTo(-68, 48); ctx.lineTo(-42, 42);
+            ctx.lineTo(-32, 56); ctx.lineTo(-2, 16); ctx.closePath();
+            ctx.fill(); ctx.stroke();
+
+            ctx.beginPath();
+            ctx.moveTo(12, 8); ctx.lineTo(68, 48); ctx.lineTo(42, 42);
+            ctx.lineTo(32, 56); ctx.lineTo(2, 16); ctx.closePath();
+            ctx.fill(); ctx.stroke();
+
+            // 리본 날개
+            ctx.fillStyle = '#ff99c8';
+            ctx.beginPath(); ctx.ellipse(-62, 0, 60, 32, -0.14, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.beginPath(); ctx.ellipse(62, 0, 60, 32, 0.14, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+            ctx.fillStyle = '#ffc2df';
+            ctx.beginPath(); ctx.ellipse(-66, 0, 32, 14, -0.14, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.ellipse(66, 0, 32, 14, 0.14, 0, Math.PI * 2); ctx.fill();
+
+            // 리본 중앙 매듭
+            ctx.fillStyle = '#ff5c9e';
+            ctx.beginPath(); ctx.ellipse(0, 0, 24, 18, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+            ctx.restore();
+        }
+
+        // 고급진 화장대와 조명이 달린 거울
+        function drawLuxuryVanity(x, y) {
+            ctx.save();
+            const w = 210;
+            const mx = x + w / 2;
+            const my = y + 80;
+
+            // 황금 아치 거울 프레임
+            ctx.fillStyle = '#ffd166';
+            ctx.beginPath();
+            ctx.ellipse(mx, my, 68, 76, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#d99b26';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+
+            // 유리 거울면
+            const mirrorGrad = ctx.createLinearGradient(mx - 50, my - 60, mx + 50, my + 60);
+            mirrorGrad.addColorStop(0, '#e0f7ff');
+            mirrorGrad.addColorStop(0.5, '#ffffff');
+            mirrorGrad.addColorStop(1, '#fce7f3');
+            ctx.fillStyle = mirrorGrad;
+            ctx.beginPath();
+            ctx.ellipse(mx, my, 54, 62, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 사선 광택
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+            ctx.lineWidth = 6;
+            ctx.beginPath();
+            ctx.moveTo(mx - 28, my - 35);
+            ctx.lineTo(mx + 12, my + 18);
+            ctx.stroke();
+
+            // 거울 둘레의 반짝이는 할리우드 조명 전구들
+            const bulbCount = 12;
+            for (let i = 0; i < bulbCount; i++) {
+                const ang = (i / bulbCount) * Math.PI * 2;
+                const bx = mx + Math.cos(ang) * 61;
+                const by = my + Math.sin(ang) * 69;
+                const glow = 0.65 + 0.35 * Math.sin(globalTime * 4 + i);
+
+                ctx.fillStyle = `rgba(255, 240, 150, ${glow * 0.48})`;
+                ctx.beginPath(); ctx.arc(bx, by, 10, 0, Math.PI * 2); ctx.fill();
+
+                ctx.fillStyle = '#fffbeb';
+                ctx.beginPath(); ctx.arc(bx, by, 5.2, 0, Math.PI * 2); ctx.fill();
+                ctx.strokeStyle = '#facc15';
+                ctx.lineWidth = 1.2;
+                ctx.stroke();
+            }
+
+            // 화장대 테이블 & 서랍장
+            ctx.fillStyle = '#ffffff';
+            ctx.strokeStyle = '#ffb3d9';
+            ctx.lineWidth = 2.5;
+            roundRect(ctx, x, y + 148, w, 40, 10);
+            ctx.fill(); ctx.stroke();
+
+            ctx.fillStyle = '#ffe6f2';
+            roundRect(ctx, x + 14, y + 157, 82, 22, 6); ctx.fill();
+            roundRect(ctx, x + 114, y + 157, 82, 22, 6); ctx.fill();
+
+            ctx.fillStyle = '#ffd166';
+            ctx.beginPath(); ctx.arc(x + 55, y + 168, 4.5, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.arc(x + 155, y + 168, 4.5, 0, Math.PI * 2); ctx.fill();
+
+            // 향수병 & 보석함 소품
+            ctx.fillStyle = '#ff85b3';
+            roundRect(ctx, x + 22, y + 128, 18, 20, 5); ctx.fill();
+            ctx.fillStyle = '#ffd166';
+            ctx.fillRect(x + 27, y + 121, 8, 7);
+
+            ctx.fillStyle = '#c084fc';
+            roundRect(ctx, x + 162, y + 132, 28, 16, 4); ctx.fill();
+
+            // 화장대 다리 및 핑크 스툴 의자
+            ctx.fillStyle = '#ffd166';
+            ctx.fillRect(x + 14, y + 188, 11, 56);
+            ctx.fillRect(x + w - 25, y + 188, 11, 56);
+
+            ctx.fillStyle = '#ff7eb9';
+            ctx.strokeStyle = '#ff4d94';
+            ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.ellipse(mx, y + 222, 34, 14, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = '#ffd166';
+            ctx.fillRect(mx - 20, y + 232, 7, 26);
+            ctx.fillRect(mx + 13, y + 232, 7, 26);
+
+            ctx.restore();
+        }
+
+        // -------------------------------------------------------------------------
+        // 8-2. 뒤쪽에서 관전하는 상대 공주 (1라운드엔 룩공주, 2라운드엔 공여주가 지켜봄)
+        // -------------------------------------------------------------------------
+        function drawSpectatorPrincess() {
+            const floatY = Math.sin(globalTime * 3.2) * 4;
+            const sx = spectator.x;
+            const sy = spectator.y + floatY;
+
+            ctx.save();
+            ctx.translate(sx, sy);
+
+            if (currentTurn === 1) {
+                // 1라운드(공여주 차례)일 때는 룩공주가 뒤에서 지켜봄
+                drawLookPrincessSprite(ctx, 0, 28, 0.85);
+            } else {
+                // 2라운드(룩공주 차례)일 때는 공여주가 뒤에서 지켜봄
+                drawGongYeojuSprite(ctx, 0, 28, 0.85, false);
+            }
+
+            // 말풍선 표시
+            if (spectator.speechTimer > 0 && (gameState === 'PLAYING_R1' || gameState === 'PLAYING_R2')) {
+                ctx.font = 'bold 13px "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
+                const textW = ctx.measureText(spectator.speech).width + 24;
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+                ctx.strokeStyle = (currentTurn === 1) ? '#c084fc' : '#ff85b3';
+                ctx.lineWidth = 2;
+                roundRect(ctx, -textW / 2, -96, textW, 28, 12);
+                ctx.fill(); ctx.stroke();
+
+                ctx.fillStyle = (currentTurn === 1) ? '#6b21a8' : '#c23b7a';
+                ctx.textAlign = 'center';
+                ctx.fillText(spectator.speech, 0, -77);
+            }
+
+            ctx.restore();
+        }
+
+        // -------------------------------------------------------------------------
+        // 8-3. 현재 조작 중인 플레이어 그리기 (1라운드 공여주 / 2라운드 룩공주)
+        // -------------------------------------------------------------------------
+        function drawActivePlayer() {
+            const px = player.x;
+            const py = player.y;
+            const pz = player.z;
+
+            // 바닥 그림자 (점프 높이에 따라 크기가 줄어들어 점프 감각이 뚜렷함)
+            const shadowScale = Math.max(0.45, 1 - pz / 220);
+            ctx.save();
+            ctx.fillStyle = (currentTurn === 1)
+                ? `rgba(180, 70, 125, ${0.32 * shadowScale})`
+                : `rgba(115, 70, 195, ${0.32 * shadowScale})`;
+            ctx.beginPath();
+            ctx.ellipse(px, py + 4, 30 * shadowScale, 11 * shadowScale, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+
+            // 피격 후 무적 깜빡임
+            if (player.invincibleTimer > 0 && Math.floor(player.invincibleTimer * 14) % 2 === 0) {
+                return;
+            }
+
+            const walkBounce = (player.isMoving && pz === 0) ? Math.abs(Math.sin(player.walkPhase)) * 6 : 0;
+
+            ctx.save();
+            ctx.translate(px, py - pz - walkBounce);
+            ctx.scale(player.facing, 1);
+
+            if (currentTurn === 1) {
+                // 1라운드: 공여주 (사용자 업로드 이미지가 있으면 적용, 없으면 기본 2D 스프라이트)
+                if (customCharImage) {
+                    const drawH = 104;
+                    const ratio = customCharImage.width / customCharImage.height || 0.78;
+                    const drawW = drawH * ratio;
+                    ctx.drawImage(customCharImage, -drawW / 2, -drawH + 6, drawW, drawH);
+                } else {
+                    drawGongYeojuSprite(ctx, 0, 0, 1.0, false);
+                }
+            } else {
+                // 2라운드: 룩공주 (웨이브 라벤더 헤어, 은빛 티아라, 보라/하늘 프릴 드레스, 별 요술봉)
+                drawLookPrincessSprite(ctx, 0, 0, 1.0);
+            }
+
+            ctx.restore();
+        }
+
+        // [공여주 2D 스프라이트] 금발 뿌까머리 + 핑크 리본 + 작은 황금 왕관 + 딸기 드레스 + 하트 요술봉
+        function drawGongYeojuSprite(c, ox, oy, scale = 1, happyEyes = false) {
+            c.save();
+            c.translate(ox, oy);
+            c.scale(scale, scale);
+
+            // 반짝이는 하트 요술봉
+            c.save();
+            c.translate(28, -42);
+            c.rotate(0.28);
+            c.fillStyle = '#ff69b4';
+            c.fillRect(-3, -12, 6, 36);
+            c.fillStyle = '#ff1493';
+            c.beginPath();
+            c.arc(-6, -16, 7, 0, Math.PI * 2);
+            c.arc(6, -16, 7, 0, Math.PI * 2);
+            c.moveTo(-12.5, -13); c.lineTo(0, -1); c.lineTo(12.5, -13);
+            c.fill();
+            c.fillStyle = '#ffe066';
+            c.beginPath(); c.arc(0, -14, 4, 0, Math.PI * 2); c.fill();
+            c.restore();
+
+            // 다리 & 핑크 유리구두
+            c.fillStyle = '#ffe2c6';
+            c.fillRect(-11, -18, 7, 16);
+            c.fillRect(4, -18, 7, 16);
+            c.fillStyle = '#ff4d94';
+            c.beginPath(); c.ellipse(-8, -2, 7, 4.5, 0, 0, Math.PI * 2); c.fill();
+            c.beginPath(); c.ellipse(8, -2, 7, 4.5, 0, 0, Math.PI * 2); c.fill();
+
+            // 풍성한 핑크 프릴 딸기 드레스
+            c.fillStyle = '#ff85b3';
+            c.beginPath();
+            c.moveTo(0, -52);
+            c.lineTo(-28, -14);
+            c.quadraticCurveTo(0, -4, 28, -14);
+            c.closePath();
+            c.fill();
+            c.strokeStyle = '#ff4d94';
+            c.lineWidth = 2;
+            c.stroke();
+
+            // 흰색 밑단 레이스
+            c.fillStyle = '#ffffff';
+            for (let rx = -22; rx <= 22; rx += 9) {
+                c.beginPath(); c.arc(rx, -13, 5, 0, Math.PI * 2); c.fill();
+            }
+
+            // 딸기 장식
+            [[-11, -26], [0, -23], [11, -26]].forEach(([sx, sy]) => {
+                c.fillStyle = '#ff2a55';
+                c.beginPath(); c.arc(sx, sy, 3.8, 0, Math.PI * 2); c.fill();
+                c.fillStyle = '#22c55e';
+                c.fillRect(sx - 2, sy - 5, 4, 2);
+            });
+
+            // 퍼프 소매
+            c.fillStyle = '#ffa6cb';
+            c.beginPath(); c.arc(-16, -46, 7.5, 0, Math.PI * 2); c.fill();
+            c.beginPath(); c.arc(16, -46, 7.5, 0, Math.PI * 2); c.fill();
+
+            // 금발 뿌까머리 (양쪽 만두머리)
+            c.fillStyle = '#ffd65c';
+            c.strokeStyle = '#d99b00';
+            c.lineWidth = 1.8;
+            c.beginPath(); c.arc(-22, -76, 11, 0, Math.PI * 2); c.fill(); c.stroke();
+            c.beginPath(); c.arc(22, -76, 11, 0, Math.PI * 2); c.fill(); c.stroke();
+
+            // 핑크 리본
+            c.fillStyle = '#ff4d94';
+            c.beginPath(); c.arc(-16, -68, 4.5, 0, Math.PI * 2); c.fill();
+            c.beginPath(); c.arc(16, -68, 4.5, 0, Math.PI * 2); c.fill();
+
+            // 얼굴 & 금발 앞머리
+            c.fillStyle = '#ffe5cc';
+            c.beginPath(); c.arc(0, -64, 19, 0, Math.PI * 2); c.fill();
+            c.fillStyle = '#ffdb6e';
+            c.beginPath(); c.arc(0, -68, 19.5, Math.PI, Math.PI * 2); c.fill();
+
+            // 작은 황금 공주 왕관
+            drawMiniCrown(c, 0, -90, 0.85, '#ffd166', '#d98c00', '#ff3385');
+
+            // 눈 & 미소
+            if (happyEyes) {
+                c.strokeStyle = '#5c1a3b';
+                c.lineWidth = 2.4;
+                c.beginPath(); c.arc(-7, -63, 3.8, Math.PI, 0); c.stroke();
+                c.beginPath(); c.arc(7, -63, 3.8, Math.PI, 0); c.stroke();
+            } else {
+                [[-7, -63], [7, -63]].forEach(([ex, ey]) => {
+                    c.fillStyle = '#5c1a3b';
+                    c.beginPath(); c.arc(ex, ey, 4.2, 0, Math.PI * 2); c.fill();
+                    c.fillStyle = '#ff66b3';
+                    c.beginPath(); c.arc(ex, ey + 1, 2.7, 0, Math.PI * 2); c.fill();
+                    c.fillStyle = '#ffffff';
+                    c.beginPath(); c.arc(ex - 1.3, ey - 1.3, 1.4, 0, Math.PI * 2); c.fill();
+                });
+            }
+
+            c.fillStyle = 'rgba(255, 105, 180, 0.45)';
+            c.beginPath(); c.ellipse(-12, -58, 3.8, 2.2, 0, 0, Math.PI * 2); c.fill();
+            c.beginPath(); c.ellipse(12, -58, 3.8, 2.2, 0, 0, Math.PI * 2); c.fill();
+
+            c.fillStyle = '#ff4d88';
+            c.beginPath(); c.arc(0, -57, 4.2, 0, Math.PI); c.fill();
+
+            c.restore();
+        }
+
+        // [룩공주 2D 스프라이트] 웨이브 라벤더 헤어 + 은빛 티아라 + 보라/하늘 프릴 드레스 + 별 요술봉
+        function drawLookPrincessSprite(c, ox, oy, scale = 1, happyEyes = false) {
+            c.save();
+            c.translate(ox, oy);
+            c.scale(scale, scale);
+
+            // 반짝이는 별 요술봉
+            c.save();
+            c.translate(28, -42);
+            c.rotate(0.28);
+            c.fillStyle = '#a78bfa';
+            c.fillRect(-3, -12, 6, 36);
+            drawFivePointStar(c, 0, -15, 11, 5, '#fef08a', '#7c3aed');
+            c.restore();
+
+            // 뒤쪽 웨이브 라벤더 긴 머리카락
+            c.fillStyle = '#8b5cf6';
+            c.beginPath();
+            c.ellipse(-17, -48, 12, 24, 0.15, 0, Math.PI * 2);
+            c.ellipse(17, -48, 12, 24, -0.15, 0, Math.PI * 2);
+            c.fill();
+
+            // 다리 & 보라색 리본 구두
+            c.fillStyle = '#ffe2c6';
+            c.fillRect(-11, -18, 7, 16);
+            c.fillRect(4, -18, 7, 16);
+            c.fillStyle = '#7c3aed';
+            c.beginPath(); c.ellipse(-8, -2, 7, 4.5, 0, 0, Math.PI * 2); c.fill();
+            c.beginPath(); c.ellipse(8, -2, 7, 4.5, 0, 0, Math.PI * 2); c.fill();
+
+            // 파스텔 보라 & 하늘빛 프릴 드레스
+            const dressGrad = c.createLinearGradient(0, -52, 0, -10);
+            dressGrad.addColorStop(0, '#c4b5fd');
+            dressGrad.addColorStop(1, '#7dd3fc');
+            c.fillStyle = dressGrad;
+            c.beginPath();
+            c.moveTo(0, -52);
+            c.lineTo(-28, -14);
+            c.quadraticCurveTo(0, -4, 28, -14);
+            c.closePath();
+            c.fill();
+            c.strokeStyle = '#7c3aed';
+            c.lineWidth = 2;
+            c.stroke();
+
+            // 드레스 밑단 프릴 & 별 포인트
+            c.fillStyle = '#ffffff';
+            for (let rx = -22; rx <= 22; rx += 9) {
+                c.beginPath(); c.arc(rx, -13, 5, 0, Math.PI * 2); c.fill();
+            }
+            drawFivePointStar(c, 0, -26, 5.5, 2.5, '#fef08a', '#8b5cf6');
+
+            // 하늘빛 퍼프 소매
+            c.fillStyle = '#bae6fd';
+            c.beginPath(); c.arc(-16, -46, 7.5, 0, Math.PI * 2); c.fill();
+            c.beginPath(); c.arc(16, -46, 7.5, 0, Math.PI * 2); c.fill();
+
+            // 얼굴 & 라벤더 앞머리
+            c.fillStyle = '#ffe5cc';
+            c.beginPath(); c.arc(0, -64, 19, 0, Math.PI * 2); c.fill();
+            c.fillStyle = '#9f7aea';
+            c.beginPath(); c.arc(0, -68, 19.5, Math.PI, Math.PI * 2); c.fill();
+
+            // 은빛 티아라
+            drawMiniCrown(c, 0, -90, 0.85, '#e2e8f0', '#64748b', '#38bdf8');
+
+            // 눈 & 미소
+            if (happyEyes) {
+                c.strokeStyle = '#4c1d95';
+                c.lineWidth = 2.4;
+                c.beginPath(); c.arc(-7, -63, 3.8, Math.PI, 0); c.stroke();
+                c.beginPath(); c.arc(7, -63, 3.8, Math.PI, 0); c.stroke();
+            } else {
+                [[-7, -63], [7, -63]].forEach(([ex, ey]) => {
+                    c.fillStyle = '#3b0764';
+                    c.beginPath(); c.arc(ex, ey, 4.2, 0, Math.PI * 2); c.fill();
+                    c.fillStyle = '#a78bfa';
+                    c.beginPath(); c.arc(ex, ey + 1, 2.7, 0, Math.PI * 2); c.fill();
+                    c.fillStyle = '#ffffff';
+                    c.beginPath(); c.arc(ex - 1.3, ey - 1.3, 1.4, 0, Math.PI * 2); c.fill();
+                });
+            }
+
+            c.fillStyle = 'rgba(192, 132, 252, 0.45)';
+            c.beginPath(); c.ellipse(-12, -58, 3.8, 2.2, 0, 0, Math.PI * 2); c.fill();
+            c.beginPath(); c.ellipse(12, -58, 3.8, 2.2, 0, 0, Math.PI * 2); c.fill();
+
+            c.fillStyle = '#ec4899';
+            c.beginPath(); c.arc(0, -57, 4.2, 0, Math.PI); c.fill();
+
+            c.restore();
+        }
+
+        // 미니 왕관/티아라 그리기
+        function drawMiniCrown(c, cx, cy, scale, fillCol, strokeCol, gemCol) {
+            c.save();
+            c.translate(cx, cy);
+            c.scale(scale, scale);
+
+            c.fillStyle = fillCol;
+            c.strokeStyle = strokeCol;
+            c.lineWidth = 2;
+            c.beginPath();
+            c.moveTo(-14, 6);
+            c.lineTo(-16, -10);
+            c.lineTo(-6, -2);
+            c.lineTo(0, -14);
+            c.lineTo(6, -2);
+            c.lineTo(16, -10);
+            c.lineTo(14, 6);
+            c.closePath();
+            c.fill();
+            c.stroke();
+
+            c.fillStyle = gemCol;
+            c.beginPath(); c.arc(0, 0, 3.2, 0, Math.PI * 2); c.fill();
+            c.restore();
+        }
+
+        // -------------------------------------------------------------------------
+        // 8-4. 보상(별) & 장애물(떨어지는 달, 날아오는 행성) 렌더링
+        // -------------------------------------------------------------------------
+        function drawStarItem(s) {
+            const bob = Math.sin(s.phase) * 5;
+            ctx.save();
+
+            // 바닥 그림자
+            ctx.fillStyle = 'rgba(255, 180, 80, 0.25)';
+            ctx.beginPath();
+            ctx.ellipse(s.x, s.y + 4, 14 * s.scale, 5 * s.scale, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.translate(s.x, s.y - 18 + bob);
+            ctx.scale(s.scale, s.scale);
+
+            // 빛나는 후광
+            ctx.fillStyle = 'rgba(255, 224, 102, 0.38)';
+            ctx.beginPath();
+            ctx.arc(0, 0, 22, 0, Math.PI * 2);
+            ctx.fill();
+
+            drawFivePointStar(ctx, 0, 0, 16, 7.5, '#ffe066', '#ff9f1c');
+            ctx.restore();
+        }
+
+        // 떨어지는 달의 바닥 경고 그림자
+        function drawMoonShadow(m) {
+            const progress = Math.max(0, Math.min(1, 1 - m.z / 490));
+            const pulse = 0.85 + 0.15 * Math.sin(globalTime * 14);
+            const r = (10 + progress * 22) * pulse;
+
+            ctx.save();
+            ctx.fillStyle = `rgba(147, 51, 234, ${0.18 + progress * 0.38})`;
+            ctx.beginPath();
+            ctx.ellipse(m.x, m.y + 3, r, r * 0.42, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeStyle = `rgba(236, 72, 153, ${0.35 + progress * 0.55})`;
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        // 위에서 떨어지는 달
+        function drawFallingMoon(m) {
+            ctx.save();
+            ctx.translate(m.x, m.y - m.z);
+            ctx.rotate(m.rotation);
+
+            ctx.fillStyle = '#fde047';
+            ctx.strokeStyle = '#9333ea';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.arc(0, 0, 20, 0.45, Math.PI * 2 - 0.45);
+            ctx.quadraticCurveTo(-4, 0, Math.cos(0.45) * 20, Math.sin(0.45) * 20);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            // 장난스러운 눈
+            ctx.fillStyle = '#6b21a8';
+            ctx.beginPath(); ctx.arc(-6, -3, 2.5, 0, Math.PI * 2); ctx.fill();
+            ctx.restore();
+        }
+
+        // 옆에서 날아오는 행성 및 출발 전 가장자리 경고 아이콘
+        function drawFlyingPlanet(p) {
+            if (p.warningTimer > 0) {
+                if (Math.floor(p.warningTimer * 12) % 2 === 0) {
+                    const wx = p.fromLeft ? 34 : LOGICAL_WIDTH - 34;
+                    ctx.save();
+                    ctx.fillStyle = '#ff4d94';
+                    ctx.strokeStyle = '#ffffff';
+                    ctx.lineWidth = 3;
+                    ctx.beginPath(); ctx.arc(wx, p.y - 20, 20, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+                    ctx.fillStyle = '#ffffff';
+                    ctx.font = '900 20px sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.fillText('!', wx, p.y - 13);
+                    ctx.restore();
+                }
+                return;
+            }
+
+            ctx.save();
+            // 바닥 그림자
+            ctx.fillStyle = 'rgba(120, 80, 170, 0.28)';
+            ctx.beginPath();
+            ctx.ellipse(p.x, p.y + 4, 26, 9, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.translate(p.x, p.y - 22);
+
+            // 행성 뒤쪽 고리
+            ctx.strokeStyle = p.style.ring;
+            ctx.lineWidth = 5;
+            ctx.beginPath(); ctx.ellipse(0, 0, 32, 10, -0.25, Math.PI, Math.PI * 2); ctx.stroke();
+
+            // 행성 본체
+            ctx.fillStyle = p.style.body;
+            ctx.beginPath(); ctx.arc(0, 0, 19, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            // 행성 줄무늬
+            ctx.fillStyle = p.style.stripe;
+            ctx.beginPath(); ctx.ellipse(0, -4, 15, 4, -0.2, 0, Math.PI * 2); ctx.fill();
+
+            // 행성 앞쪽 고리
+            ctx.strokeStyle = p.style.ring;
+            ctx.lineWidth = 5;
+            ctx.beginPath(); ctx.ellipse(0, 0, 32, 10, -0.25, 0, Math.PI); ctx.stroke();
+
+            ctx.restore();
+        }
+
+        function drawParticles() {
+            particles.forEach(pt => {
+                const alpha = Math.max(0, pt.life / pt.maxLife);
+                ctx.save();
+                ctx.globalAlpha = alpha;
+                if (pt.shape === 'star') {
+                    drawFivePointStar(ctx, pt.x, pt.y, pt.size + 2, pt.size * 0.45, pt.color, pt.color);
+                } else {
+                    ctx.fillStyle = pt.color;
+                    ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2); ctx.fill();
+                }
+                ctx.restore();
+            });
+        }
+
+        function drawFloatingTexts() {
+            floatingTexts.forEach(ft => {
+                const alpha = Math.max(0, ft.life / ft.maxLife);
+                ctx.save();
+                ctx.globalAlpha = alpha;
+                ctx.font = '900 22px "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 5;
+                ctx.strokeText(ft.text, ft.x, ft.y);
+                ctx.fillStyle = ft.color;
+                ctx.fillText(ft.text, ft.x, ft.y);
+                ctx.restore();
+            });
+        }
+
+        // -------------------------------------------------------------------------
+        // 8-5. 최종 결과 화면의 달콤한 화해 엔딩 2D 일러스트
+        // -------------------------------------------------------------------------
+        function drawEndingIllustration() {
+            const endCanvas = document.getElementById('ending-canvas');
+            const ectx = endCanvas.getContext('2d');
+            const w = endCanvas.width;
+            const h = endCanvas.height;
+
+            ectx.clearRect(0, 0, w, h);
+
+            const grad = ectx.createLinearGradient(0, 0, 0, h);
+            grad.addColorStop(0, '#ffe4f2');
+            grad.addColorStop(1, '#fff8fb');
+            ectx.fillStyle = grad;
+            ectx.fillRect(0, 0, w, h);
+
+            // 반짝이는 하트 & 별 장식
+            ectx.font = '20px sans-serif';
+            [[50, 38], [340, 42], [190, 32], [105, 68], [285, 68]].forEach(([hx, hy]) => {
+                ectx.fillText('💖', hx - 10, hy);
+            });
+
+            // 핑크 카펫
+            ectx.fillStyle = '#ffb3d9';
+            ectx.beginPath();
+            ectx.ellipse(w / 2, 138, 145, 16, 0, 0, Math.PI * 2);
+            ectx.fill();
+
+            // 왼쪽: 활짝 웃는 공여주
+            if (customCharImage) {
+                const dh = 104;
+                const dw = dh * (customCharImage.width / customCharImage.height || 0.78);
+                ectx.drawImage(customCharImage, 145 - dw / 2, 138 - dh, dw, dh);
+            } else {
+                drawGongYeojuSprite(ectx, 145, 138, 0.95, true);
+            }
+
+            // 오른쪽: 활짝 웃는 룩공주
+            drawLookPrincessSprite(ectx, 255, 138, 0.95, true);
+
+            // 다정하게 맞잡은 손 & 중앙 반짝이
+            ectx.strokeStyle = '#ffe5cc';
+            ectx.lineWidth = 6;
+            ectx.lineCap = 'round';
+            ectx.beginPath();
+            ectx.moveTo(166, 98);
+            ectx.lineTo(234, 98);
+            ectx.stroke();
+
+            ectx.font = '24px sans-serif';
+            ectx.fillText('✨', 188, 86);
+        }
+
+        // 공통 도형 보조 함수
+        function roundRect(c, x, y, w, h, r) {
+            c.beginPath();
+            c.moveTo(x + r, y);
+            c.lineTo(x + w - r, y);
+            c.quadraticCurveTo(x + w, y, x + w, y + r);
+            c.lineTo(x + w, y + h - r);
+            c.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+            c.lineTo(x + r, y + h);
+            c.quadraticCurveTo(x, y + h, x, y + h - r);
+            c.lineTo(x, y + r);
+            c.quadraticCurveTo(x, y, x + r, y);
+            c.closePath();
+        }
+
+        function drawFivePointStar(c, cx, cy, outerR, innerR, fillColor, strokeColor) {
+            c.beginPath();
+            for (let i = 0; i < 10; i++) {
+                const rad = (i % 2 === 0) ? outerR : innerR;
+                const ang = (Math.PI / 5) * i - Math.PI / 2;
+                const sx = cx + Math.cos(ang) * rad;
+                const sy = cy + Math.sin(ang) * rad;
+                if (i === 0) c.moveTo(sx, sy);
+                else c.lineTo(sx, sy);
+            }
+            c.closePath();
+            c.fillStyle = fillColor;
+            c.fill();
+            c.strokeStyle = strokeColor;
+            c.lineWidth = 2;
+            c.stroke();
+        }
+
+        // =========================================================================
+        // 9. 이벤트 리스너 (WASD 이동, Space 점프, 캐릭터 업로드, 버튼 클릭)
+        // =========================================================================
+        window.addEventListener('keydown', (e) => {
+            const code = e.code;
+            if (code === 'KeyW' || code === 'ArrowUp') keys.w = true;
+            if (code === 'KeyS' || code === 'ArrowDown') keys.s = true;
+            if (code === 'KeyA' || code === 'ArrowLeft') keys.a = true;
+            if (code === 'KeyD' || code === 'ArrowRight') keys.d = true;
+
+            if (code === 'Space') {
+                e.preventDefault();
+                const isPlaying = (gameState === 'PLAYING_R1' || gameState === 'PLAYING_R2');
+                if (isPlaying && player.z === 0) {
+                    player.vz = 850; // 부드러운 포물선 점프 초속 (px/sec)
+                    SoundFX.jump();
+                }
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            const code = e.code;
+            if (code === 'KeyW' || code === 'ArrowUp') keys.w = false;
+            if (code === 'KeyS' || code === 'ArrowDown') keys.s = false;
+            if (code === 'KeyA' || code === 'ArrowLeft') keys.a = false;
+            if (code === 'KeyD' || code === 'ArrowRight') keys.d = false;
+        });
+
+        // 공여주 캐릭터 이미지 파일 선택 업로드 처리
+        charFileInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                const img = new Image();
+                img.onload = () => {
+                    customCharImage = img;
+                    charPreviewThumb.src = ev.target.result;
+                    charPreviewThumb.style.display = 'inline-block';
+                    uploadStatus.textContent = '✨ 공여주 캐릭터 이미지가 적용되었어요!';
+                };
+                img.src = ev.target.result;
+            };
+            reader.readAsDataURL(file);
+        });
+
+        // 음소거 토글 버튼
+        muteBtn.addEventListener('click', () => {
+            initAudio();
+            isMuted = !isMuted;
+            muteBtn.textContent = isMuted ? '🔇 소리 꺼짐' : '🔊 소리 켜짐';
+        });
+
+        startRound1Btn.addEventListener('click', startRound1);
+        startRound2Btn.addEventListener('click', startRound2);
+        restartBtn.addEventListener('click', startRound1);
+        window.addEventListener('resize', resizeCanvas);
+
+        // =========================================================================
+        // 10. 메인 애니메이션 루프 (window.onload에서 시작)
+        // =========================================================================
+        function gameLoop(timestamp) {
+            if (!lastFrameTime) lastFrameTime = timestamp;
+            // 탭 전환 등으로 인한 큰 시간 점프를 막기 위해 최대 0.05초로 제한
+            const dt = Math.min(0.05, (timestamp - lastFrameTime) / 1000);
+            lastFrameTime = timestamp;
+
+            update(dt);
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        window.onload = function () {
+            resizeCanvas();
+            setupRound(1);
+            requestAnimationFrame(gameLoop);
+        };
+        // =========================================================================
+        // 11. 모바일 터치 조작: 가상 조이스틱(WASD)과 점프 버튼(Space)을 합성 키 이벤트로 전달
+        // =========================================================================
+        (function setupTouchControls() {
+            const root = document.documentElement;
+            const enableTouch = () => root.classList.add('touch');
+            if (window.matchMedia('(pointer: coarse)').matches) enableTouch();
+            window.addEventListener('touchstart', enableTouch, { once: true, passive: true });
+
+            document.addEventListener('contextmenu', (e) => {
+                if (root.classList.contains('touch')) e.preventDefault();
+            });
+
+            const pressed = new Set();
+            function setKey(code, down) {
+                if (down === pressed.has(code)) return;
+                if (down) pressed.add(code); else pressed.delete(code);
+                window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code, cancelable: true }));
+            }
+
+            const zone = document.getElementById('joystick-zone');
+            const knob = document.getElementById('joystick-knob');
+            const RADIUS = 46;
+            const THRESHOLD = 0.35;
+            let stickPointer = null;
+
+            function moveStick(e) {
+                const r = zone.getBoundingClientRect();
+                let vx = e.clientX - (r.left + r.width / 2);
+                let vy = e.clientY - (r.top + r.height / 2);
+                const len = Math.hypot(vx, vy);
+                if (len > RADIUS) { vx = vx / len * RADIUS; vy = vy / len * RADIUS; }
+                knob.style.transform = `translate(${vx}px, ${vy}px)`;
+                setKey('KeyA', vx < -RADIUS * THRESHOLD);
+                setKey('KeyD', vx > RADIUS * THRESHOLD);
+                setKey('KeyW', vy < -RADIUS * THRESHOLD);
+                setKey('KeyS', vy > RADIUS * THRESHOLD);
+            }
+            function releaseStick() {
+                stickPointer = null;
+                knob.style.transform = '';
+                ['KeyA', 'KeyD', 'KeyW', 'KeyS'].forEach((c) => setKey(c, false));
+            }
+            zone.addEventListener('pointerdown', (e) => {
+                if (stickPointer !== null) return;
+                e.preventDefault();
+                initAudio();
+                stickPointer = e.pointerId;
+                zone.setPointerCapture(e.pointerId);
+                moveStick(e);
+            });
+            zone.addEventListener('pointermove', (e) => {
+                if (e.pointerId === stickPointer) moveStick(e);
+            });
+            ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((t) =>
+                zone.addEventListener(t, (e) => { if (e.pointerId === stickPointer) releaseStick(); }));
+
+            const jumpBtn = document.getElementById('jump-btn');
+            let jumpPointer = null;
+            jumpBtn.addEventListener('pointerdown', (e) => {
+                if (jumpPointer !== null) return;
+                e.preventDefault();
+                initAudio();
+                jumpPointer = e.pointerId;
+                jumpBtn.setPointerCapture(e.pointerId);
+                jumpBtn.classList.add('pressed');
+                setKey('Space', true);
+            });
+            const releaseJump = (e) => {
+                if (e.pointerId !== jumpPointer) return;
+                jumpPointer = null;
+                jumpBtn.classList.remove('pressed');
+                setKey('Space', false);
+            };
+            ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((t) => jumpBtn.addEventListener(t, releaseJump));
+        })();
+    </script>
+</body>
+</html>

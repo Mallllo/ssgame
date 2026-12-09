@@ -1,0 +1,2097 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>동화 속 겨울 눈싸움 대결 (3D 횡스크롤 아케이드)</title>
+    <script>
+        // 터치 기기 판별: pointer: coarse 이거나 첫 touchstart가 오면 html.touch 를 켠다.
+        (function () {
+            const root = document.documentElement;
+            const enable = () => root.classList.add('touch');
+            if (window.matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0 && 'ontouchstart' in window) enable();
+            window.addEventListener('touchstart', enable, { once: true, passive: true });
+            window.isTouchUI = () => root.classList.contains('touch');
+        })();
+    </script>
+    <style>
+        /* ============================================================================
+           1. 기본 스타일 & 동화책 감성 UI 디자인 (외부 의존성 0%)
+           ============================================================================ */
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        html, body {
+            overscroll-behavior: none;
+            touch-action: none;
+            -webkit-touch-callout: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        body {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            height: 100dvh;
+            overflow: hidden;
+            font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+            background: linear-gradient(180deg, #cfe9ff 0%, #eef7ff 60%, #ffffff 100%);
+        }
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            cursor: crosshair;
+        }
+
+        /* 유리질 동화 패널 공통 스타일 */
+        .fairytale-panel {
+            background: rgba(255, 255, 255, 0.88);
+            backdrop-filter: blur(10px);
+            border: 3px solid #93c5fd;
+            box-shadow: 0 10px 28px rgba(37, 99, 235, 0.18);
+            border-radius: 22px;
+        }
+
+        /* 상단 HUD 레이아웃 */
+        #hud {
+            position: absolute;
+            top: 14px;
+            left: 14px;
+            right: 14px;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 10px;
+            pointer-events: none;
+            z-index: 10;
+        }
+        .hidden {
+            display: none !important;
+        }
+        .player-card {
+            padding: 10px 16px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            pointer-events: auto;
+            min-width: 210px;
+        }
+        .avatar-circle {
+            width: 48px;
+            height: 48px;
+            border-radius: 50%;
+            background: #e0f2fe;
+            border: 2px solid #38bdf8;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            overflow: hidden;
+            flex-shrink: 0;
+        }
+        .avatar-circle img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+        .p2-circle {
+            background: #ffe4e6;
+            border-color: #fb7185;
+        }
+        .team-label {
+            font-size: 12px;
+            font-weight: 800;
+            color: #0284c7;
+        }
+        .p2-label {
+            color: #e11d48;
+            text-align: right;
+        }
+        .score-text {
+            font-size: 20px;
+            font-weight: 900;
+            color: #1e293b;
+            margin: 2px 0;
+        }
+        .stat-badges {
+            display: flex;
+            gap: 6px;
+            font-size: 12px;
+            font-weight: 700;
+        }
+        .badge {
+            background: #f0f9ff;
+            border: 1px solid #bae6fd;
+            color: #0369a1;
+            padding: 2px 8px;
+            border-radius: 999px;
+        }
+        .badge-coin {
+            background: #fffbeb;
+            border-color: #fde68a;
+            color: #b45309;
+        }
+
+        /* 상단 중앙 컨트롤 버튼 그룹 */
+        .center-controls {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 8px;
+            pointer-events: auto;
+        }
+        .top-btn-bar {
+            padding: 6px 12px;
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        .pill-btn {
+            border: none;
+            border-radius: 999px;
+            padding: 7px 14px;
+            font-size: 13px;
+            font-weight: 800;
+            cursor: pointer;
+            transition: transform 0.15s, box-shadow 0.15s;
+        }
+        .pill-btn:hover {
+            transform: translateY(-2px);
+        }
+        .btn-mode {
+            background: #e0e7ff;
+            color: #3730a3;
+        }
+        .btn-custom {
+            background: #fce7f3;
+            color: #9d174d;
+        }
+        .wand-banner {
+            background: linear-gradient(90deg, #fef08a, #fbcfe8, #bae6fd);
+            border: 2px solid #ffffff;
+            color: #581c87;
+            font-weight: 900;
+            font-size: 13px;
+            padding: 6px 16px;
+            border-radius: 999px;
+            box-shadow: 0 4px 12px rgba(168, 85, 247, 0.25);
+        }
+
+        /* 하단 조작 안내 및 터치/클릭 보조 버튼 바 */
+        #bottom-bar {
+            position: absolute;
+            bottom: 12px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 95%;
+            max-width: 960px;
+            padding: 8px 16px;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            z-index: 10;
+            font-size: 13px;
+            color: #334155;
+        }
+        kbd {
+            background: #e2e8f0;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            padding: 2px 6px;
+            font-weight: 800;
+            font-size: 12px;
+            color: #0f172a;
+        }
+        .quick-actions {
+            display: flex;
+            gap: 6px;
+        }
+        .action-btn {
+            background: linear-gradient(135deg, #38bdf8, #6366f1);
+            color: white;
+            border: none;
+            border-radius: 12px;
+            padding: 6px 12px;
+            font-size: 12px;
+            font-weight: 800;
+            cursor: pointer;
+            box-shadow: 0 3px 8px rgba(56, 189, 248, 0.35);
+        }
+        .action-btn:active {
+            transform: scale(0.96);
+        }
+
+        /* 중앙 모달 오버레이 (시작 화면 / 사진 커스텀 / 종료 사과 화면) */
+        .modal-overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.38);
+            backdrop-filter: blur(5px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            z-index: 30;
+        }
+        .modal-box {
+            max-width: 680px;
+            width: 100%;
+            padding: 26px;
+            text-align: center;
+            max-height: 92vh;
+            overflow-y: auto;
+        }
+        .modal-tag {
+            display: inline-block;
+            background: #e0f2fe;
+            color: #0369a1;
+            font-weight: 800;
+            font-size: 13px;
+            padding: 4px 14px;
+            border-radius: 999px;
+            margin-bottom: 8px;
+        }
+        .modal-title {
+            font-size: 28px;
+            font-weight: 900;
+            color: #0f172a;
+            margin-bottom: 8px;
+        }
+        .modal-desc {
+            font-size: 14px;
+            color: #475569;
+            margin-bottom: 16px;
+            line-height: 1.5;
+        }
+
+        /* 사진 커스텀 업로드 카드 그리드 */
+        .upload-section {
+            background: #f8fafc;
+            border: 2px dashed #7dd3fc;
+            border-radius: 18px;
+            padding: 14px;
+            margin-bottom: 16px;
+            text-align: left;
+        }
+        .upload-section h3 {
+            font-size: 15px;
+            color: #0369a1;
+            margin-bottom: 4px;
+        }
+        .upload-section p {
+            font-size: 12px;
+            color: #64748b;
+            margin-bottom: 10px;
+        }
+        .upload-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+        }
+        @media (max-width: 600px) {
+            .upload-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+        .upload-card {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 10px;
+            border-radius: 14px;
+            border: 1.5px solid #bae6fd;
+            background: #ffffff;
+            cursor: pointer;
+            text-align: center;
+            transition: background 0.15s;
+        }
+        .upload-card:hover {
+            background: #f0f9ff;
+        }
+        .upload-card span.title {
+            font-size: 13px;
+            font-weight: 800;
+            color: #0f172a;
+            margin-bottom: 4px;
+        }
+        .upload-card span.status {
+            font-size: 11px;
+            color: #0284c7;
+            max-width: 160px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        /* 규칙 요약 그리드 */
+        .rules-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 8px;
+            margin-bottom: 20px;
+        }
+        @media (max-width: 640px) {
+            .rules-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+        }
+        .rule-item {
+            background: #f0f9ff;
+            border: 1px solid #dbeafe;
+            border-radius: 14px;
+            padding: 10px 8px;
+            font-size: 12px;
+        }
+        .rule-item .icon {
+            font-size: 20px;
+            margin-bottom: 4px;
+        }
+        .rule-item .name {
+            font-weight: 800;
+            color: #1e293b;
+            margin-bottom: 2px;
+        }
+        .rule-item .detail {
+            font-size: 11px;
+            color: #64748b;
+        }
+
+        /* 메인 시작 버튼 */
+        .start-buttons {
+            display: flex;
+            gap: 12px;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+        .btn-primary {
+            background: linear-gradient(135deg, #0ea5e9, #6366f1);
+            color: white;
+            border: none;
+            border-radius: 16px;
+            padding: 14px 24px;
+            font-size: 16px;
+            font-weight: 900;
+            cursor: pointer;
+            box-shadow: 0 6px 18px rgba(14, 165, 233, 0.35);
+            transition: transform 0.15s;
+        }
+        .btn-primary:hover {
+            transform: translateY(-2px);
+        }
+        .btn-secondary {
+            background: linear-gradient(135deg, #f43f5e, #fb7185);
+            color: white;
+            border: none;
+            border-radius: 16px;
+            padding: 14px 24px;
+            font-size: 16px;
+            font-weight: 900;
+            cursor: pointer;
+            box-shadow: 0 6px 18px rgba(244, 63, 94, 0.35);
+            transition: transform 0.15s;
+        }
+        .btn-secondary:hover {
+            transform: translateY(-2px);
+        }
+
+        /* 사과 엔딩 박스 */
+        .apology-card {
+            background: #f0f9ff;
+            border: 2px solid #7dd3fc;
+            border-radius: 18px;
+            padding: 16px;
+            margin: 14px 0;
+        }
+        .apology-quote {
+            font-size: 18px;
+            font-weight: 900;
+            color: #0369a1;
+            margin-bottom: 6px;
+        }
+
+        /* ===== 모바일 터치 조작 (터치 기기에서만 표시) ===== */
+        .touch-ui, .touch-hint, #rotate-notice { display: none; }
+        .touch .modal-box { touch-action: pan-y; -webkit-overflow-scrolling: touch; }
+        .touch .start-buttons {
+            position: sticky;
+            bottom: -26px;
+            padding: 8px 0 2px;
+            background: rgba(255, 255, 255, 0.92);
+        }
+
+        .touch.playing .touch-ui { display: flex; }
+        .touch-ui {
+            position: absolute;
+            z-index: 20;
+            gap: 8px;
+            touch-action: none;
+        }
+        .tbtn {
+            width: 60px;
+            height: 60px;
+            border-radius: 18px;
+            border: 2px solid rgba(255, 255, 255, 0.9);
+            background: linear-gradient(135deg, rgba(56, 189, 248, 0.82), rgba(99, 102, 241, 0.82));
+            color: #fff;
+            font: 800 12px/1.15 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 3px 8px rgba(30, 64, 175, 0.35);
+            touch-action: none;
+        }
+        .tbtn .ico { font-size: 22px; line-height: 1; }
+        .tbtn.on { transform: scale(0.92); filter: brightness(1.25); }
+        .tbtn.p2 { background: linear-gradient(135deg, rgba(251, 113, 133, 0.85), rgba(225, 29, 72, 0.85)); }
+
+        .pad-p1-move { left: max(12px, env(safe-area-inset-left)); bottom: max(10px, env(safe-area-inset-bottom)); }
+        .pad-p1-act  { right: max(12px, env(safe-area-inset-right)); bottom: calc(max(10px, env(safe-area-inset-bottom)) + 66px); }
+        .pad-p2-move, .pad-p2-act { display: none !important; }
+        .touch.playing.two .pad-p1-act  { right: auto; left: max(12px, env(safe-area-inset-left)); bottom: calc(max(10px, env(safe-area-inset-bottom)) + 68px); }
+        .touch.playing.two .pad-p2-move { display: flex !important; right: max(12px, env(safe-area-inset-right)); bottom: calc(max(10px, env(safe-area-inset-bottom)) + 66px); }
+        .touch.playing.two .pad-p2-act  { display: flex !important; right: max(12px, env(safe-area-inset-right)); bottom: calc(max(10px, env(safe-area-inset-bottom)) + 134px); }
+
+        /* 터치에서는 키보드 안내 대신 터치 안내를 보이고, 하단 바는 좌우 버튼 사이 중앙에 둔다 */
+        .touch .kbd-hint, .touch .quick-actions { display: none; }
+        .touch .touch-hint { display: block; }
+        .touch #bottom-bar {
+            width: auto;
+            max-width: 34%;
+            padding: 5px 10px;
+            font-size: 11px;
+            line-height: 1.35;
+            pointer-events: none;
+            bottom: max(10px, env(safe-area-inset-bottom));
+        }
+        .touch .touch-hint .p2-only { display: none; color: #e11d48; }
+        .touch.two .touch-hint .p2-only { display: block; }
+
+        /* 낮은 가로 화면(휴대폰)에서 HUD 를 줄인다 */
+        @media (max-height: 520px) {
+            .touch #hud { top: max(6px, env(safe-area-inset-top)); left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); gap: 6px; }
+            .touch .player-card { padding: 4px 10px; gap: 8px; transform: scale(0.8); transform-origin: top left; }
+            .touch .player-card:last-child { transform-origin: top right; }
+            .touch .center-controls { transform: scale(0.8); transform-origin: top center; }
+            .touch .modal-box { padding: 14px; max-height: 96vh; }
+            .touch .modal-title { font-size: 20px; }
+        }
+
+        #rotate-notice {
+            position: fixed;
+            inset: 0;
+            z-index: 1000;
+            background: #0f172a;
+            color: #fff;
+            font: 800 20px/1.5 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+            text-align: center;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+        }
+        @media (orientation: portrait) {
+            .touch #rotate-notice { display: flex; }
+        }
+    </style>
+<style id="compact-touch-ui">
+@media (max-height: 520px) {
+    .touch .player-card { transform: none; zoom: 0.6; }
+    .touch .center-controls { transform: none; zoom: 0.55; }
+}
+.touch.playing #bottom-bar { display: none; }
+.touch .touch-ui { gap: 6px; }
+.touch .tbtn { width: 50px; height: 50px; border-radius: 15px; font-size: 10px; opacity: 0.88; }
+.touch .tbtn .ico { font-size: 17px; }
+.touch.playing.two .pad-p1-act { bottom: calc(max(10px, env(safe-area-inset-bottom)) + 56px); }
+.touch.playing.two .pad-p2-act { bottom: calc(max(10px, env(safe-area-inset-bottom)) + 122px); }
+</style>
+</head>
+<body>
+    <div id="game-container">
+        <!-- 메인 3D 횡스크롤 아케이드 캔버스 -->
+        <canvas id="game-canvas" tabindex="0"></canvas>
+
+        <!-- 상단 HUD (1P 점수/눈덩이/코인, 중앙 모드/사진 커스텀 버튼, 2P 점수) -->
+        <div id="hud" class="hidden">
+            <!-- 1P 주인공 상태 카드 -->
+            <div class="fairytale-panel player-card">
+                <div class="avatar-circle" id="p1-badge">👧🏻</div>
+                <div>
+                    <div class="team-label">1P 주인공 팀</div>
+                    <div class="score-text">점수: <span id="p1-score" style="color:#0284c7;">0</span> / 10</div>
+                    <div class="stat-badges">
+                        <span class="badge">❄️ 눈덩이: <span id="p1-snow">5/5</span></span>
+                        <span class="badge badge-coin">🪙 코인: <span id="coin-count">0</span></span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 중앙 컨트롤 및 요술봉 상태 배너 -->
+            <div class="center-controls">
+                <div class="fairytale-panel top-btn-bar">
+                    <button id="toggle-mode-btn" class="pill-btn btn-mode">🤖 현재: 1인용 AI 대전 (클릭 시 2인용 전환)</button>
+                    <button id="open-custom-btn" class="pill-btn btn-custom">🖼️ 사진 커스텀</button>
+                </div>
+                <div id="wand-banner" class="wand-banner hidden">
+                    🪄 뾰로롱! ✨ 내 쪽에 하얀 눈더미가 가득 쌓였어요! (눈덩이 크기 &amp; 보유량 UP!)
+                </div>
+            </div>
+
+            <!-- 2P 어린아이 팀 상태 카드 -->
+            <div class="fairytale-panel player-card" style="justify-content: flex-end;">
+                <div>
+                    <div class="team-label p2-label" id="p2-mode-label">2P 어린아이 팀 (AI)</div>
+                    <div class="score-text" style="text-align:right;">점수: <span id="p2-score" style="color:#e11d48;">0</span> / 10</div>
+                    <div class="stat-badges" style="justify-content:flex-end;">
+                        <span class="badge" style="background:#fff1f2; border-color:#fecdd3; color:#be123c;">❄️ 눈덩이: <span id="p2-snow">5/5</span></span>
+                    </div>
+                </div>
+                <div class="avatar-circle p2-circle" id="p2-badge">🧒🏻</div>
+            </div>
+        </div>
+
+        <!-- 하단 조작법 및 클릭 보조 버튼 바 -->
+        <div id="bottom-bar" class="fairytale-panel hidden">
+            <div class="touch-hint">
+                <div><strong style="color:#0284c7;">[1P 주인공]</strong> ◀▶ 이동 · 점프 · 눈 줍기 · 던지기 버튼 (화면을 터치해도 그 방향으로 던져요)</div>
+                <div class="p2-only"><strong>[2P 아이]</strong> 오른쪽 버튼으로 이동 · 점프 · 눈 줍기 · 던지기</div>
+            </div>
+            <div class="kbd-hint">
+                <strong style="color:#0284c7;">[1P 주인공]</strong>
+                <kbd>W</kbd> 앞으로 · <kbd>S</kbd> 뒤로 · <kbd>Space / ↑</kbd> 빠른 점프 · <kbd>F</kbd> 눈 줍기 · <kbd>마우스 좌클릭</kbd> 눈덩이 던지기
+                <span id="p2-hint" class="hidden" style="margin-left:8px; color:#e11d48;">
+                    <strong>[2P 아이]</strong> <kbd>←/→</kbd> 이동 · <kbd>↓</kbd> 눈 줍기 · <kbd>Enter</kbd> 던지기
+                </span>
+            </div>
+            <div class="quick-actions">
+                <button class="action-btn" id="btn-act-pack">❄️ 눈 줍기 (F)</button>
+                <button class="action-btn" id="btn-act-jump">⬆️ 점프 (Space)</button>
+                <button class="action-btn" id="btn-act-throw">🎯 던지기 (좌클릭)</button>
+            </div>
+        </div>
+
+        <!-- 터치 조작 패드 (터치 기기에서만 표시) -->
+        <div class="touch-ui pad-p1-move">
+            <div class="tbtn" data-key="KeyS" data-hold><span class="ico">◀</span>뒤로</div>
+            <div class="tbtn" data-key="KeyW" data-hold><span class="ico">▶</span>앞으로</div>
+        </div>
+        <div class="touch-ui pad-p1-act">
+            <div class="tbtn" data-key="KeyF"><span class="ico">❄️</span>눈 줍기</div>
+            <div class="tbtn" data-key="Space"><span class="ico">⬆️</span>점프</div>
+            <div class="tbtn" data-act="throw1"><span class="ico">🎯</span>던지기</div>
+        </div>
+        <div class="touch-ui pad-p2-move">
+            <div class="tbtn p2" data-key="ArrowLeft" data-hold><span class="ico">◀</span>왼쪽</div>
+            <div class="tbtn p2" data-key="ArrowRight" data-hold><span class="ico">▶</span>오른쪽</div>
+        </div>
+        <div class="touch-ui pad-p2-act">
+            <div class="tbtn p2" data-key="ArrowDown"><span class="ico">❄️</span>눈 줍기</div>
+            <div class="tbtn p2" data-key="ArrowUp"><span class="ico">⬆️</span>점프</div>
+            <div class="tbtn p2" data-key="Enter"><span class="ico">🎯</span>던지기</div>
+        </div>
+
+        <!-- 시작 & 이미지 커스텀 모달 -->
+        <div id="start-modal" class="modal-overlay">
+            <div class="fairytale-panel modal-box">
+                <div class="modal-tag">❄️ 동화 속 겨울 왕국 3D 횡스크롤 아케이드 ❄️</div>
+                <h1 class="modal-title">⛄ 동화 속 겨울 눈싸움 대결 🪄</h1>
+                <p class="modal-desc">
+                    오두막과 나무 2그루, 눈사람이 있는 하얀 겨울 왕국!<br>
+                    옆에서 바라보는 횡스크롤 시점에서 어린아이들과 신나는 10점 내기 눈싸움을 펼쳐보세요!
+                </p>
+
+                <!-- 사용자 사진 업로드 섹션 -->
+                <div class="upload-section">
+                    <h3>🖼️ 내 캐릭터 &amp; 공간 배경 사진 적용하기 (선택 사항)</h3>
+                    <p>만드신 주인공 사진, 애기 캐릭터 사진, 겨울 배경 사진을 올리면 3D 무대 속에 즉시 적용됩니다!</p>
+                    <div class="upload-grid">
+                        <label class="upload-card">
+                            <span class="title">👧🏻 주인공 사진 올리기</span>
+                            <span class="status" id="status-p1">기본 주인공 캐릭터 적용됨</span>
+                            <input type="file" id="file-p1" accept="image/*" style="display:none;">
+                        </label>
+                        <label class="upload-card">
+                            <span class="title">🧒🏻 애기 캐릭터 사진</span>
+                            <span class="status" id="status-p2">기본 어린아이 캐릭터 적용됨</span>
+                            <input type="file" id="file-p2" accept="image/*" style="display:none;">
+                        </label>
+                        <label class="upload-card">
+                            <span class="title">🏔️ 겨울 배경 사진 올리기</span>
+                            <span class="status" id="status-bg">기본 오두막·눈사람 배경</span>
+                            <input type="file" id="file-bg" accept="image/*" style="display:none;">
+                        </label>
+                    </div>
+                </div>
+
+                <!-- 게임 규칙 안내 -->
+                <div class="rules-grid">
+                    <div class="rule-item">
+                        <div class="icon">🪵🪨</div>
+                        <div class="name">통나무 &amp; 돌 피하기</div>
+                        <div class="detail" id="rule-jump-detail">빠르게 굴러오는 나무는 Space로 점프!</div>
+                    </div>
+                    <div class="rule-item">
+                        <div class="icon">💎🪙</div>
+                        <div class="name">보석 &amp; 코인 획득</div>
+                        <div class="detail">보석을 얻으면 코인과 요술봉 발동!</div>
+                    </div>
+                    <div class="rule-item">
+                        <div class="icon">🪄✨</div>
+                        <div class="name">요술봉 "뾰로롱!"</div>
+                        <div class="detail">내 쪽에 눈더미가 가득 쌓여요!</div>
+                    </div>
+                    <div class="rule-item">
+                        <div class="icon">🏆🙇‍♂️</div>
+                        <div class="name">10점 달성 사과 엔딩</div>
+                        <div class="detail">10점을 먼저 내면 진 팀이 사과해요!</div>
+                    </div>
+                </div>
+
+                <div class="start-buttons">
+                    <button id="btn-start-1p" class="btn-primary">❄️ 1인용 (AI 아이들과 대결) 시작</button>
+                    <button id="btn-start-2p" class="btn-secondary">👫 2인용 (둘이서 함께) 시작</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 10점 달성 종료 & 패배 팀 사과 엔딩 모달 -->
+        <div id="end-modal" class="modal-overlay hidden">
+            <div class="fairytale-panel modal-box" style="max-width:500px;">
+                <div style="font-size:54px; margin-bottom:6px;">🏆🙇‍♂️❄️</div>
+                <h2 class="modal-title" id="end-title">1P 주인공 팀 승리!</h2>
+                <div class="apology-card">
+                    <div class="apology-quote" id="end-quote">"미안해! 우리가 졌어! 정말 대단해! 🙇‍♂️❄️"</div>
+                    <p style="font-size:13px; color:#475569;" id="end-sub">
+                        진 팀이 정중하게 90도 고개를 숙여 사과하고 따뜻한 코코아를 나누어 마셨답니다.
+                    </p>
+                </div>
+                <p style="font-size:15px; font-weight:800; color:#1e293b; margin-bottom:18px;">
+                    최종 점수 <span id="end-score" style="color:#0284c7;">10 : 0</span> · 획득 코인 <span id="end-coins" style="color:#d97706;">0</span>개
+                </p>
+                <button id="btn-restart" class="btn-primary" style="width:100%;">🔄 다시 눈싸움 하기</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="rotate-notice">📱 휴대폰을 가로로 돌려 주세요</div>
+
+    <script>
+        /**
+         * ============================================================================
+         * 1. Web Audio API 효과음 합성기 (외부 사운드 파일 없이 즉시 재생)
+         * ============================================================================
+         */
+        const SoundEngine = {
+            ctx: null,
+            init() {
+                try {
+                    if (!this.ctx) {
+                        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                        if (AudioCtx) this.ctx = new AudioCtx();
+                    }
+                    if (this.ctx && this.ctx.state === 'suspended') {
+                        this.ctx.resume();
+                    }
+                } catch (e) {
+                    // 오디오 차단 환경에서도 게임 진행에 영향 없도록 예외 처리
+                }
+            },
+            playTone(freqStart, freqEnd, duration, type = 'sine', volume = 0.16, delay = 0) {
+                try {
+                    this.init();
+                    if (!this.ctx) return;
+                    const now = this.ctx.currentTime + delay;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = type;
+                    osc.frequency.setValueAtTime(freqStart, now);
+                    osc.frequency.exponentialRampToValueAtTime(Math.max(freqEnd, 20), now + duration);
+                    gain.gain.setValueAtTime(volume, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + duration);
+                } catch (e) {}
+            },
+            pickup() {
+                this.playTone(340, 620, 0.12, 'triangle', 0.16);
+            },
+            throwBall() {
+                this.playTone(580, 190, 0.16, 'sine', 0.18);
+            },
+            hit() {
+                this.playTone(210, 75, 0.2, 'square', 0.16);
+            },
+            jump() {
+                this.playTone(250, 560, 0.17, 'sine', 0.15);
+            },
+            coin() {
+                this.playTone(880, 880, 0.12, 'sine', 0.15, 0);
+                this.playTone(1175, 1175, 0.22, 'sine', 0.15, 0.08);
+            },
+            magicWand() {
+                // "뾰로롱!" 맑은 아르페지오 차임
+                const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5, 1568.0];
+                notes.forEach((n, idx) => {
+                    this.playTone(n, n * 1.03, 0.28, 'triangle', 0.16, idx * 0.055);
+                });
+            }
+        };
+
+        /**
+         * ============================================================================
+         * 2. 캔버스 및 3D 원근 투영(Perspective Projection) 렌더링 설정
+         * ============================================================================
+         */
+        const canvas = document.getElementById('game-canvas');
+        const ctx = canvas.getContext('2d');
+        let W = window.innerWidth;
+        let H = window.innerHeight;
+
+        function resizeCanvas() {
+            W = window.innerWidth;
+            H = window.innerHeight;
+            canvas.width = W;
+            canvas.height = H;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        /**
+         * 3D 월드 좌표 (x: 좌우, y: 높이, z: 깊이)를 측면(횡스크롤) 3D 원근 화면 좌표로 변환
+         * - x: -12(왼쪽 주인공 진영) ~ +12(오른쪽 아이들 진영)
+         * - y: 0(눈밭 지면) ~ +10(하늘)
+         * - z: -6(원경 배경: 오두막/나무/눈사람) ~ +3(전경 눈밭)
+         */
+        function project3D(x, y, z) {
+            const camY = 2.6;
+            const camZ = 16.0;
+            const depth = Math.max(camZ - z, 2.0);
+            const fov = Math.min(W, H) * 0.85;
+            const scale = fov / depth;
+            const screenX = W * 0.5 + x * scale;
+            const screenY = H * 0.72 - (y - camY * 0.35) * scale;
+            return { x: screenX, y: screenY, scale: scale };
+        }
+
+        /**
+         * ============================================================================
+         * 3. 게임 상태 및 엔티티 관리
+         * ============================================================================
+         */
+        const state = {
+            running: false,
+            cutscene: false,
+            winner: 0,
+            twoPlayer: false,
+            p1Score: 0,
+            p2Score: 0,
+            winScore: 10,
+            coins: 0,
+            p1Snow: 5,
+            p1MaxSnow: 5,
+            p2Snow: 5,
+            wandTimer: 0,
+            magicMounds: [],     // 요술봉 획득 시 주인공 진영에 쌓이는 보너스 눈더미들
+            snowballs: [],       // 날아가는 눈덩이들
+            obstacles: [],       // 굴러오는 나무 통나무 & 돌 장애물들
+            rewards: [],         // 보석 & 코인 보상들
+            particles: [],       // 눈꽃/반짝이 파티클들
+            floatingTexts: [],   // 캔버스 위 플로팅 알림 텍스트
+            snowflakes: [],      // 배경에 내리는 하얀 눈송이들
+            obstacleTimer: 1.5,
+            rewardTimer: 2.5,
+            images: {
+                p1: null,
+                p2: null,
+                bg: null
+            }
+        };
+
+        // 플레이어 1 (왼쪽 진영 주인공)
+        const p1 = {
+            x: -7.5,
+            y: 0,
+            z: 0,
+            vy: 0,
+            grounded: true,
+            speed: 11.5,     // 빠른 달리기 속도
+            jumpPower: 15.5, // 빠르고 경쾌한 점프
+            throwAnim: 0,
+            bowAngle: 0
+        };
+
+        // 플레이어 2 (오른쪽 진영 어린아이들 팀)
+        const p2 = {
+            x: 7.5,
+            y: 0,
+            z: 0,
+            vy: 0,
+            grounded: true,
+            speed: 9.5,
+            jumpPower: 14.5,
+            throwAnim: 0,
+            bowAngle: 0,
+            aiTimer: 1.0,
+            aiDir: 1
+        };
+
+        // 배경 눈송이 초기화
+        for (let i = 0; i < 95; i++) {
+            state.snowflakes.push({
+                x: Math.random() * 1920,
+                y: Math.random() * 1080,
+                r: 2 + Math.random() * 4,
+                speedY: 35 + Math.random() * 55,
+                drift: (Math.random() - 0.5) * 30
+            });
+        }
+
+        /**
+         * ============================================================================
+         * 4. 사용자 첨부 이미지 업로드 핸들러 (주인공 / 애기 캐릭터 / 배경)
+         * ============================================================================
+         */
+        function setupImageUploader(inputId, targetKey, statusId, badgeId) {
+            const input = document.getElementById(inputId);
+            input.addEventListener('change', (e) => {
+                const file = e.target.files[0];
+                if (!file) return;
+                document.getElementById(statusId).textContent = file.name;
+                const reader = new FileReader();
+                reader.onload = (ev) => {
+                    const img = new Image();
+                    img.onload = () => {
+                        state.images[targetKey] = img;
+                        if (badgeId) {
+                            document.getElementById(badgeId).innerHTML = `<img src="${ev.target.result}" alt="캐릭터">`;
+                        }
+                    };
+                    img.src = ev.target.result;
+                };
+                reader.readAsDataURL(file);
+            });
+        }
+        setupImageUploader('file-p1', 'p1', 'status-p1', 'p1-badge');
+        setupImageUploader('file-p2', 'p2', 'status-p2', 'p2-badge');
+        setupImageUploader('file-bg', 'bg', 'status-bg', null);
+
+        /**
+         * ============================================================================
+         * 5. 입력 처리 (W/S 이동, Space 점프, F 눈 줍기, 마우스 좌클릭 눈덩이 투척)
+         * ============================================================================
+         */
+        const keys = {};
+        window.addEventListener('keydown', (e) => {
+            keys[e.code] = true;
+
+            if (!state.running) return;
+
+            // Space 또는 위쪽 화살표: 주인공 빠른 점프 (굴러오는 통나무 회피)
+            if (e.code === 'Space' || (!state.twoPlayer && e.code === 'ArrowUp')) {
+                e.preventDefault();
+                jumpPlayer(p1);
+            }
+
+            // F키: 눈덩이 집기 & 뭉치기
+            if (e.code === 'KeyF') {
+                packSnowP1();
+            }
+
+            // 2인용 모드일 때 2P 조작
+            if (state.twoPlayer) {
+                if (e.code === 'ArrowUp') {
+                    e.preventDefault();
+                    jumpPlayer(p2);
+                }
+                if (e.code === 'ArrowDown' || e.code === 'KeyL') {
+                    e.preventDefault();
+                    state.p2Snow = Math.min(state.p2Snow + 2, 5);
+                    SoundEngine.pickup();
+                    updateHUD();
+                    addFloatingText(p2.x, p2.y + 3.2, `❄️ 눈 뭉치기 (${state.p2Snow}/5)`, '#e11d48');
+                }
+                if (e.code === 'Enter' || e.code === 'Slash') {
+                    e.preventDefault();
+                    throwSnowball(2, p1.x, p1.y + 1.4);
+                }
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            keys[e.code] = false;
+        });
+
+        // 마우스 좌클릭으로 눈덩이 던지기 (클릭한 화면 위치의 높이와 거리를 향해 포물선 투척)
+        canvas.addEventListener('mousedown', (e) => {
+            if (!state.running || e.button !== 0) return;
+            const rect = canvas.getBoundingClientRect();
+            const clickX = e.clientX - rect.left;
+            const clickY = e.clientY - rect.top;
+
+            // 화면 좌표를 3D 월드 목표 높이/거리로 변환
+            const baseProj = project3D(0, 0, 0);
+            const targetWorldX = Math.max((clickX - W * 0.5) / baseProj.scale, p1.x + 4.5);
+            const targetWorldY = Math.max(0.6, Math.min(6.5, (baseProj.y - clickY) / baseProj.scale));
+            throwSnowball(1, targetWorldX, targetWorldY);
+        });
+
+        // 하단 보조 클릭 버튼 연결
+        document.getElementById('btn-act-pack').addEventListener('click', () => {
+            if (state.running) packSnowP1();
+        });
+        document.getElementById('btn-act-jump').addEventListener('click', () => {
+            if (state.running) jumpPlayer(p1);
+        });
+        document.getElementById('btn-act-throw').addEventListener('click', () => {
+            if (state.running) throwSnowball(1, p2.x, p2.y + 1.3);
+        });
+
+        function jumpPlayer(player) {
+            if (player.grounded) {
+                player.vy = player.jumpPower;
+                player.grounded = false;
+                SoundEngine.jump();
+            }
+        }
+
+        function packSnowP1() {
+            const addAmount = state.wandTimer > 0 ? 4 : 2;
+            state.p1Snow = Math.min(state.p1Snow + addAmount, state.p1MaxSnow);
+            SoundEngine.pickup();
+            updateHUD();
+            addFloatingText(p1.x, p1.y + 3.6, `❄️ 눈덩이 +${addAmount} (${state.p1Snow}/${state.p1MaxSnow})`, '#0284c7');
+        }
+
+        /**
+         * ============================================================================
+         * 6. 게임 액션 로직 (눈덩이 투척, 장애물/보석 생성, 요술봉 효과, 10점 승리)
+         * ============================================================================
+         */
+        function throwSnowball(owner, targetX, targetY) {
+            if (owner === 1) {
+                if (state.p1Snow <= 0) {
+                    addFloatingText(p1.x, p1.y + 3.6, (isTouchUI() ? '❄️ 눈이 없어요! 눈 줍기 버튼을 눌러주세요!' : '❄️ 눈이 없어요! F키를 눌러주세요!'), '#0284c7');
+                    return;
+                }
+                state.p1Snow--;
+                p1.throwAnim = 0.25;
+            } else {
+                if (state.p2Snow <= 0) return;
+                state.p2Snow--;
+                p2.throwAnim = 0.25;
+            }
+            updateHUD();
+            SoundEngine.throwBall();
+
+            const shooter = owner === 1 ? p1 : p2;
+            const startX = shooter.x + (owner === 1 ? 0.8 : -0.8);
+            const startY = shooter.y + 1.6;
+            const dx = targetX - startX;
+            const dy = targetY - startY;
+            const flightTime = Math.max(0.32, Math.min(0.85, Math.abs(dx) / 19.5));
+            const gravity = 15.0;
+
+            const vx = dx / flightTime;
+            const vy = (dy + 0.5 * gravity * flightTime * flightTime) / flightTime;
+            const isGiant = (owner === 1 && state.wandTimer > 0);
+
+            state.snowballs.push({
+                owner: owner,
+                x: startX,
+                y: startY,
+                z: 0,
+                vx: vx,
+                vy: vy,
+                gravity: gravity,
+                radius: isGiant ? 0.52 : 0.34,
+                isGiant: isGiant
+            });
+        }
+
+        // 나무 통나무 & 돌 장애물 생성 (주인공을 향해 오른쪽에서 왼쪽으로 빠르게 굴러옴)
+        function spawnObstacle() {
+            const isLog = Math.random() < 0.72; // 72% 확률로 빠르게 굴러오는 나무 통나무
+            state.obstacles.push({
+                type: isLog ? 'log' : 'rock',
+                x: 13.5,
+                y: isLog ? 0.55 : 0.5,
+                z: 0,
+                speed: isLog ? (11.5 + Math.random() * 3.5) : (9.0 + Math.random() * 2.5),
+                radius: isLog ? 0.58 : 0.5,
+                rot: 0
+            });
+        }
+
+        // 보석 & 코인 보상 생성
+        function spawnReward() {
+            const isGem = Math.random() < 0.55; // 보석 획득 시 요술봉 발동!
+            state.rewards.push({
+                type: isGem ? 'gem' : 'coin',
+                x: 13.0,
+                y: isGem ? (1.2 + Math.random() * 1.4) : 0.9,
+                z: 0,
+                speed: 7.5 + Math.random() * 2.0,
+                phase: Math.random() * Math.PI * 2
+            });
+        }
+
+        // 요술봉 발동: "뾰로롱! ✨" + 주인공 진영에 눈더미 증식
+        function activateMagicWand() {
+            SoundEngine.magicWand();
+            state.wandTimer = 9.0;
+            state.p1MaxSnow = 15;
+            state.p1Snow = 15;
+            updateHUD();
+
+            document.getElementById('wand-banner').classList.remove('hidden');
+            addFloatingText(p1.x + 1.2, p1.y + 4.3, '🪄 뾰로롱! ✨ 요술봉 획득! 내 쪽에 눈이 가득 쌓였어요!', '#7e22ce');
+
+            // 주인공 진영(왼쪽 눈밭)에 하얀 보너스 눈더미 6개 생성
+            state.magicMounds = [];
+            for (let i = 0; i < 6; i++) {
+                state.magicMounds.push({
+                    x: -11.5 + i * 1.65,
+                    z: (i % 2 === 0 ? -0.9 : 0.9),
+                    size: 0.95 + (i % 3) * 0.25
+                });
+            }
+
+            // 반짝이 마법 파티클 폭발
+            for (let i = 0; i < 32; i++) {
+                const angle = (Math.PI * 2 * i) / 32;
+                const spd = 2 + Math.random() * 5;
+                state.particles.push({
+                    x: p1.x,
+                    y: p1.y + 1.8,
+                    vx: Math.cos(angle) * spd,
+                    vy: Math.sin(angle) * spd + 2,
+                    life: 1.0,
+                    color: i % 2 === 0 ? '#facc15' : '#e879f9',
+                    size: 5 + Math.random() * 4
+                });
+            }
+        }
+
+        function addFloatingText(x, y, text, color) {
+            state.floatingTexts.push({
+                x: x,
+                y: y,
+                text: text,
+                color: color,
+                life: 1.35
+            });
+        }
+
+        function spawnSnowSplash(x, y, color = '#ffffff') {
+            for (let i = 0; i < 16; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const spd = 1.5 + Math.random() * 4.5;
+                state.particles.push({
+                    x: x,
+                    y: y,
+                    vx: Math.cos(angle) * spd,
+                    vy: Math.sin(angle) * spd + 1.5,
+                    life: 0.75,
+                    color: color,
+                    size: 4 + Math.random() * 4
+                });
+            }
+        }
+
+        function updateHUD() {
+            document.getElementById('p1-score').textContent = state.p1Score;
+            document.getElementById('p2-score').textContent = state.p2Score;
+            document.getElementById('p1-snow').textContent = `${state.p1Snow}/${state.p1MaxSnow}`;
+            document.getElementById('p2-snow').textContent = `${state.p2Snow}/5`;
+            document.getElementById('coin-count').textContent = state.coins;
+        }
+
+        /**
+         * ============================================================================
+         * 7. 게임 시작 / 모드 전환 / 10점 달성 사과 엔딩 처리
+         * ============================================================================
+         */
+        function startGame(twoPlayerMode) {
+            SoundEngine.init();
+            state.twoPlayer = twoPlayerMode;
+            state.running = true;
+            state.cutscene = false;
+            state.winner = 0;
+            state.p1Score = 0;
+            state.p2Score = 0;
+            state.coins = 0;
+            state.p1MaxSnow = 5;
+            state.p1Snow = 5;
+            state.p2Snow = 5;
+            state.wandTimer = 0;
+            state.magicMounds = [];
+            state.snowballs = [];
+            state.obstacles = [];
+            state.rewards = [];
+            state.particles = [];
+            state.floatingTexts = [];
+            state.obstacleTimer = 1.2;
+            state.rewardTimer = 2.0;
+
+            p1.x = -7.5;
+            p1.y = 0;
+            p1.vy = 0;
+            p1.grounded = true;
+            p1.bowAngle = 0;
+
+            p2.x = 7.5;
+            p2.y = 0;
+            p2.vy = 0;
+            p2.grounded = true;
+            p2.bowAngle = 0;
+
+            document.getElementById('start-modal').classList.add('hidden');
+            document.getElementById('end-modal').classList.add('hidden');
+            document.getElementById('wand-banner').classList.add('hidden');
+            document.getElementById('hud').classList.remove('hidden');
+            document.getElementById('bottom-bar').classList.remove('hidden');
+
+            syncModeLabels();
+            updateHUD();
+            canvas.focus();
+        }
+
+        function syncModeLabels() {
+            const modeBtn = document.getElementById('toggle-mode-btn');
+            const p2Label = document.getElementById('p2-mode-label');
+            const p2Hint = document.getElementById('p2-hint');
+            if (state.twoPlayer) {
+                modeBtn.textContent = '👫 현재: 2인용 대전 (' + (isTouchUI() ? '터치' : '클릭') + ' 시 AI 대전 전환)';
+                p2Label.textContent = '2P 어린아이 팀 (플레이어 2)';
+                p2Hint.classList.remove('hidden');
+            } else {
+                modeBtn.textContent = '🤖 현재: 1인용 AI 대전 (' + (isTouchUI() ? '터치' : '클릭') + ' 시 2인용 전환)';
+                p2Label.textContent = '2P 어린아이 팀 (AI)';
+                p2Hint.classList.add('hidden');
+            }
+        }
+
+        function triggerEndGame(winner) {
+            state.running = false;
+            state.cutscene = true;
+            state.winner = winner;
+
+            // 중앙으로 이동해 진 팀이 정중히 고개 숙여 사과하는 연출 준비
+            p1.x = -1.8;
+            p1.y = 0;
+            p2.x = 1.8;
+            p2.y = 0;
+
+            const titleEl = document.getElementById('end-title');
+            const quoteEl = document.getElementById('end-quote');
+            const subEl = document.getElementById('end-sub');
+
+            if (winner === 1) {
+                titleEl.textContent = '🎉 1P 주인공 팀 10점 달성 승리! 🎉';
+                quoteEl.textContent = '"미안해! 우리가 졌어! 정말 대단한 눈싸움 실력이야! 🙇‍♂️❄️"';
+                subEl.textContent = '진 팀(어린아이 팀)이 90도 고개를 숙여 정중히 사과했습니다!';
+            } else {
+                titleEl.textContent = '🎉 2P 어린아이 팀 10점 달성 승리! 🎉';
+                quoteEl.textContent = '"미안해 얘들아! 내가 졌어! 너희 눈싸움 실력이 최고야! 🙇‍♀️❄️"';
+                subEl.textContent = '진 팀(주인공 팀)이 90도 고개를 숙여 정중히 사과했습니다!';
+            }
+
+            document.getElementById('end-score').textContent = `${state.p1Score} : ${state.p2Score}`;
+            document.getElementById('end-coins').textContent = state.coins;
+            SoundEngine.magicWand();
+
+            // 1.3초간 캔버스에서 패배 팀이 90도 인사(사과)하는 장면을 먼저 보여준 뒤 결과 창 표시
+            setTimeout(() => {
+                document.getElementById('end-modal').classList.remove('hidden');
+            }, 1300);
+        }
+
+        // UI 버튼 이벤트 바인딩
+        document.getElementById('btn-start-1p').addEventListener('click', () => startGame(false));
+        document.getElementById('btn-start-2p').addEventListener('click', () => startGame(true));
+        document.getElementById('btn-restart').addEventListener('click', () => startGame(state.twoPlayer));
+        document.getElementById('toggle-mode-btn').addEventListener('click', () => {
+            state.twoPlayer = !state.twoPlayer;
+            syncModeLabels();
+            canvas.focus();
+        });
+        document.getElementById('open-custom-btn').addEventListener('click', () => {
+            state.running = false;
+            document.getElementById('start-modal').classList.remove('hidden');
+        });
+
+        /**
+         * ============================================================================
+         * 8. 매 프레임 물리 및 게임 상태 업데이트
+         * ============================================================================
+         */
+        function update(dt) {
+            // 배경 눈송이 낙하 애니메이션 (항상 동작)
+            for (const flake of state.snowflakes) {
+                flake.y += flake.speedY * dt;
+                flake.x += flake.drift * dt;
+                if (flake.y > H) {
+                    flake.y = -10;
+                    flake.x = Math.random() * W;
+                }
+                if (flake.x > W) flake.x = 0;
+                if (flake.x < 0) flake.x = W;
+            }
+
+            // 파티클 & 플로팅 텍스트 업데이트
+            for (let i = state.particles.length - 1; i >= 0; i--) {
+                const pt = state.particles[i];
+                pt.x += pt.vx * dt;
+                pt.y += pt.vy * dt;
+                pt.vy -= 12 * dt;
+                pt.life -= dt;
+                if (pt.life <= 0) state.particles.splice(i, 1);
+            }
+            for (let i = state.floatingTexts.length - 1; i >= 0; i--) {
+                const ft = state.floatingTexts[i];
+                ft.y += 1.4 * dt;
+                ft.life -= dt;
+                if (ft.life <= 0) state.floatingTexts.splice(i, 1);
+            }
+
+            // 10점 달성 후 사과 컷신 애니메이션 (진 팀이 부드럽게 90도 고개 숙임)
+            if (state.cutscene) {
+                if (state.winner === 1) {
+                    p2.bowAngle = Math.min(p2.bowAngle + dt * 2.2, 1.15);
+                } else if (state.winner === 2) {
+                    p1.bowAngle = Math.min(p1.bowAngle + dt * 2.2, 1.15);
+                }
+                return;
+            }
+
+            if (!state.running) return;
+
+            // 1) 1P 주인공 이동 (W: 앞으로 전진, S: 뒤로 이동)
+            let move1 = 0;
+            if (keys['KeyW']) move1 += 1;
+            if (keys['KeyS']) move1 -= 1;
+            p1.x += move1 * p1.speed * dt;
+            p1.x = Math.max(-11.2, Math.min(-1.4, p1.x));
+
+            // 1P 점프 중력 처리
+            if (!p1.grounded) {
+                p1.y += p1.vy * dt;
+                p1.vy -= 38.0 * dt;
+                if (p1.y <= 0) {
+                    p1.y = 0;
+                    p1.vy = 0;
+                    p1.grounded = true;
+                }
+            }
+            if (p1.throwAnim > 0) p1.throwAnim -= dt;
+
+            // 2) 2P 어린아이 팀 이동 & 행동 (2인용 키보드 또는 AI)
+            if (state.twoPlayer) {
+                let move2 = 0;
+                if (keys['ArrowLeft']) move2 -= 1;
+                if (keys['ArrowRight']) move2 += 1;
+                p2.x += move2 * p2.speed * dt;
+                p2.x = Math.max(1.6, Math.min(11.2, p2.x));
+
+                if (!p2.grounded) {
+                    p2.y += p2.vy * dt;
+                    p2.vy -= 38.0 * dt;
+                    if (p2.y <= 0) {
+                        p2.y = 0;
+                        p2.vy = 0;
+                        p2.grounded = true;
+                    }
+                }
+            } else {
+                // 스마트 AI 어린아이 움직임 및 눈덩이 투척
+                p2.x += p2.aiDir * (p2.speed * 0.55) * dt;
+                if (p2.x > 10.5) p2.aiDir = -1;
+                if (p2.x < 3.5) p2.aiDir = 1;
+
+                p2.aiTimer -= dt;
+                if (p2.aiTimer <= 0) {
+                    p2.aiTimer = 1.0 + Math.random() * 0.9;
+                    if (state.p2Snow <= 0) {
+                        state.p2Snow = 5;
+                        updateHUD();
+                    } else {
+                        throwSnowball(2, p1.x + (Math.random() - 0.5) * 1.4, p1.y + 1.3);
+                    }
+                }
+            }
+            if (p2.throwAnim > 0) p2.throwAnim -= dt;
+
+            // 3) 날아가는 눈덩이 업데이트 및 1점 득점 판정
+            for (let i = state.snowballs.length - 1; i >= 0; i--) {
+                const sb = state.snowballs[i];
+                sb.x += sb.vx * dt;
+                sb.y += sb.vy * dt;
+                sb.vy -= sb.gravity * dt;
+
+                let hit = false;
+                if (sb.owner === 1) {
+                    // 2P 어린아이 팀 명중 판정
+                    const dx = Math.abs(sb.x - p2.x);
+                    const dy = Math.abs(sb.y - (p2.y + 1.3));
+                    if (dx < 0.85 + sb.radius && dy < 1.35 + sb.radius) {
+                        hit = true;
+                        state.p1Score++;
+                        SoundEngine.hit();
+                        updateHUD();
+                        spawnSnowSplash(sb.x, sb.y, '#bae6fd');
+                        addFloatingText(p2.x, p2.y + 3.2, '🎯 명중! +1점!', '#0284c7');
+                        if (state.p1Score >= state.winScore) {
+                            triggerEndGame(1);
+                            return;
+                        }
+                    }
+                } else {
+                    // 1P 주인공 명중 판정
+                    const dx = Math.abs(sb.x - p1.x);
+                    const dy = Math.abs(sb.y - (p1.y + 1.5));
+                    if (dx < 0.8 + sb.radius && dy < 1.5 + sb.radius) {
+                        hit = true;
+                        state.p2Score++;
+                        SoundEngine.hit();
+                        updateHUD();
+                        spawnSnowSplash(sb.x, sb.y, '#fecdd3');
+                        addFloatingText(p1.x, p1.y + 3.5, '💥 맞았어요! (상대 +1점)', '#e11d48');
+                        if (state.p2Score >= state.winScore) {
+                            triggerEndGame(2);
+                            return;
+                        }
+                    }
+                }
+
+                if (hit || sb.y <= 0 || Math.abs(sb.x) > 16) {
+                    if (!hit && sb.y <= 0) spawnSnowSplash(sb.x, 0.1, '#ffffff');
+                    state.snowballs.splice(i, 1);
+                }
+            }
+
+            // 4) 장애물(빠르게 굴러오는 나무 통나무 & 돌) 업데이트 및 점프 회피 판정
+            state.obstacleTimer -= dt;
+            if (state.obstacleTimer <= 0) {
+                spawnObstacle();
+                state.obstacleTimer = 1.9 + Math.random() * 1.2;
+            }
+            for (let i = state.obstacles.length - 1; i >= 0; i--) {
+                const obs = state.obstacles[i];
+                obs.x -= obs.speed * dt;
+                obs.rot -= obs.speed * 1.4 * dt;
+
+                // 주인공과 충돌 체크 (Space 점프로 높이 뛰어넘으면 안전 통과!)
+                const dx = Math.abs(obs.x - p1.x);
+                if (dx < obs.radius + 0.45 && p1.y < obs.radius * 1.65) {
+                    p1.x = Math.max(-11.2, p1.x - 1.8);
+                    SoundEngine.hit();
+                    spawnSnowSplash(obs.x, obs.y, '#cbd5e1');
+                    addFloatingText(p1.x, p1.y + 3.3, (isTouchUI() ? '🪵 통나무 충돌! 점프 버튼으로 뛰어넘으세요!' : '🪵 통나무 충돌! Space로 뛰어넘으세요!'), '#b45309');
+                    state.obstacles.splice(i, 1);
+                    continue;
+                }
+
+                if (obs.x < -15) {
+                    state.obstacles.splice(i, 1);
+                }
+            }
+
+            // 5) 보석 & 코인 보상 업데이트 (주인공이 닿거나 눈덩이로 맞추면 획득!)
+            state.rewardTimer -= dt;
+            if (state.rewardTimer <= 0) {
+                spawnReward();
+                state.rewardTimer = 2.8 + Math.random() * 1.4;
+            }
+            for (let i = state.rewards.length - 1; i >= 0; i--) {
+                const rew = state.rewards[i];
+                rew.x -= rew.speed * dt;
+                rew.phase += dt * 4.5;
+                const curY = rew.y + Math.sin(rew.phase) * 0.25;
+
+                // 주인공 몸으로 획득 체크
+                let collected = (Math.abs(rew.x - p1.x) < 1.1 && Math.abs(curY - (p1.y + 1.5)) < 1.6);
+
+                // 또는 주인공이 던진 눈덩이로 맞춰서 획득 체크
+                if (!collected) {
+                    for (const sb of state.snowballs) {
+                        if (sb.owner === 1 && Math.hypot(sb.x - rew.x, sb.y - curY) < 1.05) {
+                            collected = true;
+                            break;
+                        }
+                    }
+                }
+
+                if (collected) {
+                    state.coins += 10;
+                    updateHUD();
+                    if (rew.type === 'gem') {
+                        activateMagicWand();
+                    } else {
+                        SoundEngine.coin();
+                        addFloatingText(rew.x, curY + 0.8, '🪙 코인 +10 획득!', '#d97706');
+                    }
+                    state.rewards.splice(i, 1);
+                    continue;
+                }
+
+                if (rew.x < -15) {
+                    state.rewards.splice(i, 1);
+                }
+            }
+
+            // 6) 요술봉 지속시간 관리
+            if (state.wandTimer > 0) {
+                state.wandTimer -= dt;
+                if (state.wandTimer <= 0) {
+                    state.wandTimer = 0;
+                    state.p1MaxSnow = 5;
+                    if (state.p1Snow > 5) state.p1Snow = 5;
+                    state.magicMounds = [];
+                    document.getElementById('wand-banner').classList.add('hidden');
+                    updateHUD();
+                }
+            }
+        }
+
+        /**
+         * ============================================================================
+         * 9. 3D 횡스크롤 측면 렌더링 (오두막, 나무 2그루, 눈사람, 캐릭터, 눈더미)
+         * ============================================================================
+         */
+        function drawScene() {
+            ctx.clearRect(0, 0, W, H);
+
+            // 1) 하늘 및 업로드 배경 이미지 렌더링
+            if (state.images.bg) {
+                ctx.drawImage(state.images.bg, 0, 0, W, H);
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
+                ctx.fillRect(0, 0, W, H);
+            } else {
+                const skyGrad = ctx.createLinearGradient(0, 0, 0, H);
+                skyGrad.addColorStop(0, '#c7e5ff');
+                skyGrad.addColorStop(0.55, '#eaf5ff');
+                skyGrad.addColorStop(1, '#ffffff');
+                ctx.fillStyle = skyGrad;
+                ctx.fillRect(0, 0, W, H);
+
+                // 부드러운 동화풍 먼 산과 구름 실루엣
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+                ctx.beginPath();
+                ctx.arc(W * 0.22, H * 0.62, W * 0.24, Math.PI, 0);
+                ctx.arc(W * 0.55, H * 0.60, W * 0.28, Math.PI, 0);
+                ctx.arc(W * 0.85, H * 0.63, W * 0.22, Math.PI, 0);
+                ctx.fill();
+            }
+
+            // 2) 3D 원근 눈밭 바닥 그리기 (뒤쪽 z=-6 에서 앞쪽 z=+3 까지 입체 경사면)
+            const backLeft = project3D(-18, 0, -6);
+            const backRight = project3D(18, 0, -6);
+            const frontLeft = project3D(-22, 0, 3.5);
+            const frontRight = project3D(22, 0, 3.5);
+
+            const snowGrad = ctx.createLinearGradient(0, backLeft.y, 0, H);
+            snowGrad.addColorStop(0, '#e0f2fe');
+            snowGrad.addColorStop(0.35, '#f8fafc');
+            snowGrad.addColorStop(1, '#ffffff');
+            ctx.fillStyle = snowGrad;
+            ctx.beginPath();
+            ctx.moveTo(backLeft.x, backLeft.y);
+            ctx.lineTo(backRight.x, backRight.y);
+            ctx.lineTo(frontRight.x, H);
+            ctx.lineTo(frontLeft.x, H);
+            ctx.closePath();
+            ctx.fill();
+
+            // 중앙 눈싸움 경계선 (점선 눈 표식)
+            const centerTop = project3D(0, 0, -4.5);
+            const centerBot = project3D(0, 0, 2.5);
+            ctx.save();
+            ctx.strokeStyle = '#7dd3fc';
+            ctx.lineWidth = 4;
+            ctx.setLineDash([12, 10]);
+            ctx.beginPath();
+            ctx.moveTo(centerTop.x, centerTop.y);
+            ctx.lineTo(centerBot.x, centerBot.y);
+            ctx.stroke();
+            ctx.restore();
+
+            // 3) 동화 속 배경 오브젝트: 오두막(왼쪽 뒤), 나무 2그루, 목도리 눈사람(오른쪽 뒤)
+            drawCabin(-9.8, -4.2);
+            drawSnowTree(-4.8, -4.5, 1.05);
+            drawSnowTree(4.6, -4.4, 1.0);
+            drawSnowman(9.6, -4.0);
+
+            // 4) 양 진영 기본 눈더미 & 요술봉 발동 시 쌓이는 보너스 눈더미
+            drawSnowMound(-10.8, 0.3, 1.35, '#e0f2fe');
+            drawSnowMound(10.8, 0.3, 1.35, '#ffe4e6');
+            for (const m of state.magicMounds) {
+                drawSnowMound(m.x, m.z, m.size, '#ffffff', true);
+            }
+
+            // 5) 보상 아이템 (보석 & 코인) 렌더링
+            for (const rew of state.rewards) {
+                const curY = rew.y + Math.sin(rew.phase) * 0.25;
+                const p = project3D(rew.x, curY, rew.z);
+                const r = 0.45 * p.scale;
+                ctx.save();
+                ctx.translate(p.x, p.y);
+                if (rew.type === 'gem') {
+                    // 반짝이는 보라빛 마법 보석
+                    ctx.shadowColor = '#c084fc';
+                    ctx.shadowBlur = 16;
+                    ctx.fillStyle = '#a855f7';
+                    ctx.beginPath();
+                    ctx.moveTo(0, -r * 1.2);
+                    ctx.lineTo(r * 0.9, 0);
+                    ctx.lineTo(0, r * 1.2);
+                    ctx.lineTo(-r * 0.9, 0);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.fillStyle = '#f3e8ff';
+                    ctx.beginPath();
+                    ctx.moveTo(0, -r * 0.7);
+                    ctx.lineTo(r * 0.4, 0);
+                    ctx.lineTo(0, r * 0.5);
+                    ctx.closePath();
+                    ctx.fill();
+                } else {
+                    // 황금 코인
+                    ctx.fillStyle = '#fbbf24';
+                    ctx.strokeStyle = '#d97706';
+                    ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    ctx.arc(0, 0, r * 0.85, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.stroke();
+                    ctx.fillStyle = '#fef3c7';
+                    ctx.font = `bold ${Math.max(12, r * 0.9)}px sans-serif`;
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText('C', 0, 1);
+                }
+                ctx.restore();
+            }
+
+            // 6) 장애물 (굴러오는 나무 통나무 & 돌) 렌더링
+            for (const obs of state.obstacles) {
+                const p = project3D(obs.x, obs.y, obs.z);
+                const r = obs.radius * p.scale;
+                ctx.save();
+                ctx.translate(p.x, p.y);
+                ctx.rotate(obs.rot);
+                if (obs.type === 'log') {
+                    // 데굴데굴 굴러오는 나무 통나무 단면
+                    ctx.fillStyle = '#78350f';
+                    ctx.beginPath();
+                    ctx.arc(0, 0, r, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = '#d97706';
+                    ctx.beginPath();
+                    ctx.arc(0, 0, r * 0.78, 0, Math.PI * 2);
+                    ctx.fill();
+                    // 나이테
+                    ctx.strokeStyle = '#92400e';
+                    ctx.lineWidth = 2.5;
+                    ctx.beginPath();
+                    ctx.arc(0, 0, r * 0.45, 0, Math.PI * 2);
+                    ctx.stroke();
+                    ctx.beginPath();
+                    ctx.moveTo(-r * 0.75, 0);
+                    ctx.lineTo(r * 0.75, 0);
+                    ctx.stroke();
+                } else {
+                    // 눈밭의 회색 돌덩이
+                    ctx.fillStyle = '#64748b';
+                    ctx.beginPath();
+                    ctx.arc(0, 0, r, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = '#94a3b8';
+                    ctx.beginPath();
+                    ctx.arc(-r * 0.25, -r * 0.25, r * 0.4, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                ctx.restore();
+            }
+
+            // 7) 캐릭터 렌더링 (왼쪽 1P 주인공 & 오른쪽 2P 어린아이 팀)
+            drawCharacter(p1, true);
+            drawCharacter(p2, false);
+
+            // 8) 날아가는 눈덩이 렌더링
+            for (const sb of state.snowballs) {
+                const p = project3D(sb.x, sb.y, sb.z);
+                const r = sb.radius * p.scale;
+                ctx.save();
+                if (sb.isGiant) {
+                    ctx.shadowColor = '#38bdf8';
+                    ctx.shadowBlur = 14;
+                }
+                ctx.fillStyle = '#ffffff';
+                ctx.strokeStyle = sb.owner === 1 ? '#7dd3fc' : '#fda4af';
+                ctx.lineWidth = 2.5;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            // 9) 이펙트 파티클 & 배경 눈송이 & 플로팅 텍스트
+            for (const pt of state.particles) {
+                const p = project3D(pt.x, pt.y, 0);
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, pt.life);
+                ctx.fillStyle = pt.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, pt.size, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+            for (const flake of state.snowflakes) {
+                ctx.beginPath();
+                ctx.arc(flake.x, flake.y, flake.r, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            for (const ft of state.floatingTexts) {
+                const p = project3D(ft.x, ft.y, 0);
+                ctx.save();
+                ctx.globalAlpha = Math.min(1, ft.life * 1.2);
+                ctx.font = '900 17px "Malgun Gothic", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 4;
+                ctx.strokeText(ft.text, p.x, p.y);
+                ctx.fillStyle = ft.color;
+                ctx.fillText(ft.text, p.x, p.y);
+                ctx.restore();
+            }
+        }
+
+        /**
+         * 동화 속 나무 오두막 그리기
+         */
+        function drawCabin(wx, wz) {
+            const p = project3D(wx, 0, wz);
+            const s = p.scale;
+            ctx.save();
+            ctx.translate(p.x, p.y);
+
+            // 오두막 통나무 본체
+            ctx.fillStyle = '#c28554';
+            ctx.fillRect(-1.8 * s, -2.2 * s, 3.6 * s, 2.2 * s);
+            ctx.strokeStyle = '#854d27';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(-1.8 * s, -2.2 * s, 3.6 * s, 2.2 * s);
+
+            // 굴뚝
+            ctx.fillStyle = '#94a3b8';
+            ctx.fillRect(0.8 * s, -3.5 * s, 0.45 * s, 1.1 * s);
+
+            // 눈 쌓인 삼각형 지붕
+            ctx.fillStyle = '#ffffff';
+            ctx.strokeStyle = '#bae6fd';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(-2.2 * s, -2.1 * s);
+            ctx.lineTo(0, -3.7 * s);
+            ctx.lineTo(2.2 * s, -2.1 * s);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            // 따뜻한 불빛 창문
+            ctx.fillStyle = '#fef08a';
+            ctx.fillRect(-0.5 * s, -1.5 * s, 1.0 * s, 0.85 * s);
+            ctx.strokeStyle = '#78350f';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(-0.5 * s, -1.5 * s, 1.0 * s, 0.85 * s);
+            ctx.restore();
+        }
+
+        /**
+         * 눈 덮인 동화 나무 그리기
+         */
+        function drawSnowTree(wx, wz, sizeMult) {
+            const p = project3D(wx, 0, wz);
+            const s = p.scale * sizeMult;
+            ctx.save();
+            ctx.translate(p.x, p.y);
+
+            // 나무 기둥
+            ctx.fillStyle = '#855e42';
+            ctx.fillRect(-0.25 * s, -1.6 * s, 0.5 * s, 1.6 * s);
+
+            // 파스텔 민트 & 화이트 3단 나뭇잎
+            const colors = ['#a7f3d0', '#cffafe', '#ffffff'];
+            for (let i = 0; i < 3; i++) {
+                ctx.fillStyle = colors[i];
+                ctx.beginPath();
+                ctx.moveTo((-1.4 + i * 0.25) * s, (-1.3 - i * 0.8) * s);
+                ctx.lineTo(0, (-2.6 - i * 0.8) * s);
+                ctx.lineTo((1.4 - i * 0.25) * s, (-1.3 - i * 0.8) * s);
+                ctx.closePath();
+                ctx.fill();
+            }
+            ctx.restore();
+        }
+
+        /**
+         * 귀여운 목도리 눈사람 그리기
+         */
+        function drawSnowman(wx, wz) {
+            const p = project3D(wx, 0, wz);
+            const s = p.scale;
+            ctx.save();
+            ctx.translate(p.x, p.y);
+
+            // 아랫몸통 & 머리
+            ctx.fillStyle = '#ffffff';
+            ctx.strokeStyle = '#bae6fd';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(0, -0.85 * s, 0.85 * s, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.arc(0, -2.05 * s, 0.6 * s, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            // 파스텔 분홍 목도리
+            ctx.fillStyle = '#f9a8d4';
+            ctx.fillRect(-0.55 * s, -1.55 * s, 1.1 * s, 0.24 * s);
+            ctx.fillRect(0.2 * s, -1.55 * s, 0.22 * s, 0.7 * s);
+
+            // 당근 코 & 눈
+            ctx.fillStyle = '#f97316';
+            ctx.beginPath();
+            ctx.moveTo(-0.15 * s, -2.05 * s);
+            ctx.lineTo(-0.65 * s, -1.98 * s);
+            ctx.lineTo(-0.15 * s, -1.9 * s);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.fillStyle = '#1e293b';
+            ctx.beginPath();
+            ctx.arc(-0.22 * s, -2.2 * s, 0.06 * s, 0, Math.PI * 2);
+            ctx.arc(0.12 * s, -2.2 * s, 0.06 * s, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        }
+
+        /**
+         * 눈밭 위 하얀 눈더미 그리기
+         */
+        function drawSnowMound(wx, wz, size, color, glowing = false) {
+            const p = project3D(wx, 0, wz);
+            const s = p.scale * size;
+            ctx.save();
+            if (glowing) {
+                ctx.shadowColor = '#7dd3fc';
+                ctx.shadowBlur = 12;
+            }
+            ctx.fillStyle = color;
+            ctx.strokeStyle = '#bae6fd';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y + 0.1 * s, 0.85 * s, Math.PI, 0);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        /**
+         * 캐릭터 렌더링 (첨부 사진이 있으면 사진 적용, 없으면 기본 캐릭터 측면 일러스트)
+         */
+        function drawCharacter(charObj, isProtagonist) {
+            const groundProj = project3D(charObj.x, 0, charObj.z);
+            const p = project3D(charObj.x, charObj.y, charObj.z);
+            const s = p.scale;
+
+            // 바닥 그림자
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.16)';
+            ctx.beginPath();
+            ctx.ellipse(groundProj.x, groundProj.y, 0.75 * groundProj.scale, 0.22 * groundProj.scale, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.save();
+            ctx.translate(p.x, p.y);
+            // 패배 팀 90도 사과 인사 회전 적용
+            if (charObj.bowAngle !== 0) {
+                ctx.rotate(isProtagonist ? charObj.bowAngle : -charObj.bowAngle);
+            }
+
+            const customImg = isProtagonist ? state.images.p1 : state.images.p2;
+            if (customImg) {
+                // 사용자가 업로드한 캐릭터 사진을 측면 무대에 선명하게 표시
+                const imgH = 3.2 * s;
+                const aspect = customImg.width / customImg.height;
+                const imgW = imgH * aspect;
+                ctx.drawImage(customImg, -imgW * 0.5, -imgH, imgW, imgH);
+            } else if (isProtagonist) {
+                // 기본 주인공 측면 일러스트 (검은 긴 머리 + 하늘색 포인트 흰색 후드 + 검은 바지 + 흰 운동화 + 검은 백팩)
+                // 검은 백팩
+                ctx.fillStyle = '#0f172a';
+                ctx.beginPath();
+                ctx.roundRect(-0.58 * s, -2.15 * s, 0.42 * s, 0.9 * s, 8);
+                ctx.fill();
+
+                // 검은색 바지 다리
+                ctx.fillStyle = '#1e293b';
+                ctx.fillRect(-0.24 * s, -1.15 * s, 0.48 * s, 0.95 * s);
+
+                // 흰색 운동화 (검정 줄무늬 포인트)
+                ctx.fillStyle = '#ffffff';
+                ctx.strokeStyle = '#334155';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.roundRect(-0.22 * s, -0.26 * s, 0.65 * s, 0.26 * s, 6);
+                ctx.fill();
+                ctx.stroke();
+
+                // 흰색 후드티 상의 + 하늘색 밑단/후드 포인트
+                ctx.fillStyle = '#f8fafc';
+                ctx.strokeStyle = '#94a3b8';
+                ctx.beginPath();
+                ctx.roundRect(-0.36 * s, -2.25 * s, 0.72 * s, 1.15 * s, 10);
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.fillStyle = '#7dd3fc';
+                ctx.fillRect(-0.36 * s, -1.25 * s, 0.72 * s, 0.14 * s);
+                ctx.beginPath();
+                ctx.arc(-0.12 * s, -2.22 * s, 0.34 * s, 0, Math.PI);
+                ctx.fill();
+
+                // 얼굴
+                ctx.fillStyle = '#ffedd5';
+                ctx.beginPath();
+                ctx.arc(0.06 * s, -2.72 * s, 0.48 * s, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 검은 긴 웨이브 헤어
+                ctx.fillStyle = '#0f172a';
+                ctx.beginPath();
+                ctx.arc(0.0 * s, -2.82 * s, 0.52 * s, Math.PI * 0.85, Math.PI * 2.15);
+                ctx.lineTo(0.2 * s, -2.5 * s);
+                ctx.lineTo(-0.55 * s, -1.35 * s);
+                ctx.quadraticCurveTo(-0.68 * s, -2.3 * s, -0.48 * s, -2.95 * s);
+                ctx.closePath();
+                ctx.fill();
+
+                // 눈 & 미소
+                ctx.fillStyle = '#1e293b';
+                ctx.beginPath();
+                ctx.arc(0.32 * s, -2.72 * s, 0.06 * s, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 팔 & 손에 든 눈덩이
+                const armAngle = charObj.throwAnim > 0 ? -0.9 : -0.2;
+                ctx.save();
+                ctx.translate(0.1 * s, -2.0 * s);
+                ctx.rotate(armAngle);
+                ctx.fillStyle = '#ffffff';
+                ctx.strokeStyle = '#94a3b8';
+                ctx.beginPath();
+                ctx.roundRect(0, -0.14 * s, 0.65 * s, 0.28 * s, 8);
+                ctx.fill();
+                ctx.stroke();
+                if (state.p1Snow > 0) {
+                    ctx.fillStyle = '#ffffff';
+                    ctx.strokeStyle = '#38bdf8';
+                    ctx.beginPath();
+                    ctx.arc(0.72 * s, 0, 0.24 * s, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.stroke();
+                }
+                ctx.restore();
+            } else {
+                // 기본 어린아이 캐릭터 측면 일러스트 (아담한 키 + 분홍 패딩 + 노란 방울 모자)
+                ctx.fillStyle = '#334155';
+                ctx.fillRect(-0.2 * s, -0.85 * s, 0.4 * s, 0.65 * s);
+
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath();
+                ctx.roundRect(-0.35 * s, -0.22 * s, 0.52 * s, 0.22 * s, 5);
+                ctx.fill();
+
+                // 파스텔 분홍 겨울 점퍼
+                ctx.fillStyle = '#fda4af';
+                ctx.strokeStyle = '#f43f5e';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.roundRect(-0.34 * s, -1.75 * s, 0.68 * s, 0.95 * s, 10);
+                ctx.fill();
+                ctx.stroke();
+
+                // 얼굴
+                ctx.fillStyle = '#ffedd5';
+                ctx.beginPath();
+                ctx.arc(-0.04 * s, -2.18 * s, 0.44 * s, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 노란 겨울 털모자 & 하얀 방울
+                ctx.fillStyle = '#fef08a';
+                ctx.beginPath();
+                ctx.arc(0, -2.28 * s, 0.46 * s, Math.PI, 0);
+                ctx.fill();
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath();
+                ctx.arc(0.08 * s, -2.8 * s, 0.16 * s, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 왼쪽(주인공 쪽)을 바라보는 눈
+                ctx.fillStyle = '#1e293b';
+                ctx.beginPath();
+                ctx.arc(-0.28 * s, -2.18 * s, 0.055 * s, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 손에 든 눈덩이
+                if (state.p2Snow > 0) {
+                    ctx.fillStyle = '#ffffff';
+                    ctx.strokeStyle = '#fb7185';
+                    ctx.beginPath();
+                    ctx.arc(-0.55 * s, -1.45 * s, 0.22 * s, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.stroke();
+                }
+            }
+
+            ctx.restore();
+        }
+
+        /**
+         * ============================================================================
+         * 10. 메인 애니메이션 루프 시작
+         * ============================================================================
+         */
+        let lastTime = performance.now();
+        function gameLoop(now) {
+            const dt = Math.min((now - lastTime) / 1000, 0.05);
+            lastTime = now;
+
+            update(dt);
+            drawScene();
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        requestAnimationFrame(gameLoop);
+    </script>
+
+    <script>
+        /**
+         * 모바일 터치 조작: 가상 버튼을 원래 키보드 입력(KeyboardEvent)과 마우스 입력으로 변환한다.
+         * 버튼마다 손가락(pointerId)을 따로 추적해 여러 버튼 동시 입력과 두 사람 동시 입력이 가능하다.
+         */
+        (function () {
+            const root = document.documentElement;
+            const pressCount = {};
+            const pointerButton = new Map();
+
+            function fireKey(type, code) {
+                window.dispatchEvent(new KeyboardEvent(type, { code, key: code, bubbles: true, cancelable: true }));
+            }
+            function press(btn) {
+                btn.classList.add('on');
+                if (btn.dataset.act === 'throw1') {
+                    if (state.running) throwSnowball(1, p2.x, p2.y + 1.3);
+                    return;
+                }
+                const code = btn.dataset.key;
+                pressCount[code] = (pressCount[code] || 0) + 1;
+                if (pressCount[code] === 1) fireKey('keydown', code);
+            }
+            function release(btn) {
+                btn.classList.remove('on');
+                const code = btn.dataset.key;
+                if (!code) return;
+                pressCount[code] = Math.max(0, (pressCount[code] || 0) - 1);
+                if (pressCount[code] === 0) fireKey('keyup', code);
+            }
+            function setPointerButton(id, btn) {
+                const prev = pointerButton.get(id);
+                if (prev === btn) return;
+                if (prev) release(prev);
+                if (btn) { pointerButton.set(id, btn); press(btn); } else pointerButton.delete(id);
+            }
+            function releaseAll() {
+                for (const [id, btn] of [...pointerButton]) { release(btn); pointerButton.delete(id); }
+            }
+
+            for (const btn of document.querySelectorAll('.tbtn')) {
+                btn.addEventListener('pointerdown', (e) => {
+                    e.preventDefault();
+                    SoundEngine.init();
+                    btn.setPointerCapture(e.pointerId);
+                    setPointerButton(e.pointerId, btn);
+                });
+                btn.addEventListener('pointermove', (e) => {
+                    const cur = pointerButton.get(e.pointerId);
+                    if (!cur || !('hold' in cur.dataset)) return;
+                    const under = document.elementFromPoint(e.clientX, e.clientY);
+                    const next = under && under.closest('.tbtn');
+                    if (next && 'hold' in next.dataset && next.parentElement === cur.parentElement) setPointerButton(e.pointerId, next);
+                });
+                const up = (e) => setPointerButton(e.pointerId, null);
+                btn.addEventListener('pointerup', up);
+                btn.addEventListener('pointercancel', up);
+                btn.addEventListener('lostpointercapture', up);
+                btn.addEventListener('contextmenu', (e) => e.preventDefault());
+            }
+
+            // 화면 터치로 조준해서 던지기: 원래의 마우스 좌클릭 처리(mousedown)를 그대로 호출한다.
+            canvas.addEventListener('pointerdown', (e) => {
+                if (e.pointerType === 'mouse') return;
+                e.preventDefault();
+                SoundEngine.init();
+                canvas.dispatchEvent(new MouseEvent('mousedown', { button: 0, clientX: e.clientX, clientY: e.clientY, bubbles: true }));
+            });
+
+            // 첫 터치에서 오디오 잠금 해제 (모달 버튼 포함)
+            window.addEventListener('pointerdown', () => SoundEngine.init(), { passive: true });
+
+            function syncUI() {
+                const playing = state.running && !state.cutscene;
+                if (!playing && pointerButton.size) releaseAll();
+                root.classList.toggle('playing', playing);
+                root.classList.toggle('two', state.twoPlayer);
+                requestAnimationFrame(syncUI);
+            }
+            syncUI();
+
+            window.addEventListener('blur', releaseAll);
+            if (isTouchUI()) syncModeLabels();
+            window.addEventListener('touchstart', () => {
+                syncModeLabels();
+                document.getElementById('rule-jump-detail').textContent = '빠르게 굴러오는 나무는 점프 버튼으로 뛰어넘어요!';
+            }, { once: true, passive: true });
+            if (isTouchUI()) document.getElementById('rule-jump-detail').textContent = '빠르게 굴러오는 나무는 점프 버튼으로 뛰어넘어요!';
+        })();
+    </script>
+</body>
+</html>
