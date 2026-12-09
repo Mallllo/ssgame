@@ -374,6 +374,8 @@
   </style>
 <style id="compact-touch-ui">
 body.touch #hud { zoom: 0.55; }
+/* 가로로 낮은 화면에서는 배가 화면의 80% 이상을 덮는다. 배를 아래로 내려 위쪽 62vh 만큼만 보이게 한다. (그림 높이 = 114vw * 390 / 1200) */
+body.touch #cockpit-svg { bottom: min(-24px, calc(62vh - 37.05vw - 24px)); }
 body.touch #hud > div { grid-template-columns: repeat(12, minmax(0, 1fr)); max-width: none; }
 body.touch #hud > div > div:nth-child(1) { grid-column: span 4; }
 body.touch #hud > div > div:nth-child(2) { grid-column: span 5; }
