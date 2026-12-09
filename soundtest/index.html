@@ -11,6 +11,8 @@
   button { display: block; width: 100%; padding: 18px; margin: 0 0 8px; font-size: 18px; font-weight: 700; color: #fff; background: #2f5bea; border: 0; border-radius: 14px; }
   pre { white-space: pre-wrap; word-break: break-all; background: #fff; border: 2px solid #d5dbe8; border-radius: 12px; padding: 12px; font-size: 13px; min-height: 3em; margin: 0 0 18px; }
 </style>
+<script>window.NativeAudioContext = window.AudioContext || window.webkitAudioContext;</script>
+<script src="../audio-fallback.js?v=1"></script>
 </head>
 <body>
 <h1>소리 시험</h1>
@@ -25,11 +27,14 @@
 <button id="c">③ 음악 파일 방식을 거쳐 게임 소리 내기</button>
 <pre id="rc">아직 누르지 않음</pre>
 
+<button id="d">④ 새로 고친 방식으로 소리 내기</button>
+<pre id="rd">아직 누르지 않음</pre>
+
 <pre id="info"></pre>
 
 <script>
   const show = (id, text) => { document.getElementById(id).textContent = text; };
-  const Ctx = window.AudioContext || window.webkitAudioContext;
+  const Ctx = window.NativeAudioContext;
   show('info', navigator.userAgent);
 
   function beep(ctx, destination) {
@@ -77,6 +82,16 @@
       await audio.play();
       show('rb', '재생 시작됨 (음량 ' + audio.volume + ', 음소거 ' + audio.muted + ')');
     } catch (e) { show('rb', '오류: ' + e.name + ' ' + e.message); }
+  });
+
+  document.getElementById('d').addEventListener('click', async () => {
+    try {
+      const ctx = new AudioContext();
+      beep(ctx, ctx.destination);
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+      const stats = window.__audioFallback;
+      show('rd', stats ? `재생 횟수: ${stats.played}\n최대 음량: ${stats.lastPeak.toFixed(2)}` : '이 기기에서는 원래 방식을 그대로 사용함');
+    } catch (e) { show('rd', '오류: ' + e.message); }
   });
 
   document.getElementById('c').addEventListener('click', async () => {

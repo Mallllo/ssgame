@@ -1,33 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
-  <script id="mobile-audio-unlock">
-(function () {
-  var Native = window.AudioContext || window.webkitAudioContext;
-  if (!Native) return;
-  // iOS: 무음 스위치가 켜져 있어도 게임 소리가 나도록 오디오 세션을 재생용으로 지정한다.
-  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
-  var contexts = [];
-  function Tracked(options) {
-    var ctx = options ? new Native(options) : new Native();
-    contexts.push(ctx);
-    return ctx;
-  }
-  Tracked.prototype = Native.prototype;
-  window.AudioContext = Tracked;
-  if (window.webkitAudioContext) window.webkitAudioContext = Tracked;
-  function wake() {
-    contexts.forEach(function (ctx) {
-      if (ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume().catch(function () {});
-    });
-  }
-  // iOS는 touchstart가 아니라 touchend·click에서만 소리 재생을 허용한다.
-  ['touchend', 'pointerup', 'click', 'keydown'].forEach(function (type) {
-    window.addEventListener(type, wake, true);
-  });
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) wake(); });
-})();
-</script>
+  <script src="../audio-fallback.js"></script>
 <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <link rel="icon" href="data:," />
